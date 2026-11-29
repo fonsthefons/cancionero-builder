@@ -1,5 +1,111 @@
 # Progress
 
+> **Review page to check (hakuna chords, 34 songs, Spanish):**
+> `/Users/fons/Documents/programs/cancionero-builder/scratch/hakuna_chords/review/revisar-hakuna.html`
+> Open it in a browser; the reviewer's answers come back as `correcciones-acordes.json`.
+> Rebuild it with `scratch/hakuna_chords/review_page.py`, then copy `review/index.html` over it.
+
+## 2026-11-29 — Hakuna chords: wrong verse copied when two verses share a shape
+- User spotted lo_imposible: "¿Cuándo he dejado de ser niño" got verse 2's chords (Cm…) instead of verse 1's (G…).
+  Cause: fill_chords copies the *nearest earlier* stanza with the same line count, not the parallel verse.
+- scratch/hakuna_chords/audit_nearest.py lists every shape fill with more than one candidate (6 songs); checked by hand.
+  Wrong too: todos_por_todos "Cuántas madrugadas" had the pre-chorus chords → now the verse's. tan_cerca, mi_amado,
+  trueno, un_dios_debil_pasion, siempre_imagine were right.
+- manual.txt: `recopy 51-60 from 3-12` (lo_imposible), `recopy 31-42 from 3-14` (todos_por_todos).
+  Page rebuilt (34 cards, 12 doubts), copied to revisar-hakuna.html.
+- Published fills audited too: scratch/hakuna_chords/audit_published.py <repo> <commit>... (body before
+  the fill commit vs. the book now). hakuna ce477ef + 50af19f, cancionero f631bcc. Wrong: bendita_sea_tu_pureza
+  (2nd round's first stanza had "A Ti celestial" chords; online tab confirms C Em F C G F G C) and mi_pobre_loco
+  (verse 2 had pre-chorus chords → C F Am G). Fixed by hand, published (user asked) to cancionero-hakuna.
+  All others are right (same chords in every candidate, or the parallel verse was picked); cancionero has none.
+
+## 2026-11-29 — Liturgia salmos/cánticos vs CEE Bible: pilot (report only, book untouched)
+- Decisions (asked): CEE Bible 2010 (conferenciaepiscopal.es/biblia) is the target text; report only; pilot of 10 first; skip doxology/antiphons; keep LH psalm numbering (mapped to CEE's "Heb (Greek)" chapter ids).
+- CEE pages cached in `scratch/cee/<book>.html` (one page per book, `curl -L`; a plain curl gave an empty efesios.html once).
+- Script `scratch/cee_compare.py OUT.md SONG.md...`: parses the song title for the reference, pulls the verses, skips psalm titles/Aleluya frame, word-diffs (punctuation counted separately).
+- Pilot report: `docs/liturgia-cee-pilot.md` (Sal 4, 62, 109, 116, 150; Flp 2, Ef 1, Col 1, Is 12, 1S 2). Psalms 95–100% match; NT cánticos 71–86% (CEE has a newer translation).
+- User: punctuation/spelling differences count (report has a Total column); leave out lead-ins.
+- Round 2: lead-ins at the start of a passage are cut with their « » ("Ana oró, diciendo:", "Ese día dirás:", Ap "diciendo:"); half verses (10b, 12a, 13a, 14a) are split at line breaks or after . ; : and the split that best matches the song is kept (noted per song, e.g. "v13a: kept 2 of 4 parts"); a quote orphaned by the cut is dropped; Ha 3,19 rubric "Al director del coro…" skipped. Tested on Ap 11/12, Ha 3, Is 66, Is 12, 1S 2 (added to the pilot report).
+- Round 3: report is now HTML, `docs/liturgia-cee-pilot.html` (md removed): left = book now (removed words struck red), right = CEE text laid out in the book's own lines/stanzas (new words green, punctuation-only yellow). User OK'd lead-in, half-verse and punctuation handling.
+- Rule (user): a lead-in is kept if the book prints it, left out if not. Script checks the lead-in's words against the song's first words (≥60% present → kept). Sal 109 "Oráculo del Señor a mi Señor:" now kept.
+- **Switched reference (user):** Salmo 4 in the book was right; the Liturgia de las Horas CEE has its own text, different from the Biblia CEE (Sal 141 "Mira a la derecha, fíjate", "lote"; Flp 2 "se despojó de su rango"). Reference is now El Testigo Fiel (same text as the app, see 2026-11-05), cached pages in scratch/cee/etf/. Bible pilot page deleted.
+- `scratch/etf_compare.py OUT.html <songs dir or files>`: indexes every psalm text in the ETF cache (136), pairs each book salmo/cántico with its best match (no numbering/verse mapping needed), reuses the side-by-side renderer from cee_compare.py. ETF's straight "…" quotes turned into «…» (the app prints «»). Chorded sung settings skipped.
+- Report: `docs/liturgia-lh-cee.html` — 137 songs, 116 with differences (mostly 1–5 words + punctuation), 2 chorded settings not compared, Cántico Tb 13,10-15.17-19 at 38%: ETF has another verse selection (Tb 13,10-13.15.16b-17a), flagged for a hand check. Checked: Sal 141 diff equals the app text the user pasted; Sal 4 identical.
+- Every ETF day compared (user): each song is checked against all cached days printing that psalm; the text most days print is the target, others listed as variants. Result: all days agree for every song (column "Días ETF iguales", 1/1 to 40/40); 22 songs have only one cached day.
+- **Applied and published (user approved, 2026-11-29):** `scratch/etf_apply.py <songs dir>` writes the right-hand text into each file's lyric part only (frontmatter, Gloria and the "No se dice Gloria al Padre." rubric kept; asserts the replaced span equals the compared text; splits lines that are 2+ ETF lines run together, e.g. Sal 83 "Vale más un día en tus atrios / que mil en mi casa", Col 1 split at the colon as asked). By hand: Ap 19 keeps the "(R. Aleluya)" / "R. Aleluya, (aleluya)." refrains with ETF punctuation; Tb 13,10 replaced by the user's text (title left "Tb 13, 10-15. 17-19"). 116 files changed; re-compare afterwards: only those 2 differ from ETF. `cancionero.py publish cancionero-liturgia` → pushed, site updated.
+- Review page moved to `scratch/liturgia-lh-cee.html` (not committed: full psalter text, now stale).
+- Old open points (Bible run, now moot): LH Salmo 10 and split psalms (-i/-ii, 146/147) not mapped; lead-ins in mid-passage (Is 12,4 "Aquel día diréis:") kept because the book prints them.
+- Next: user reviews the pilot format, then run all salmos + cánticos (download the remaining books first).
+
+## 2026-11-28 — cancionero: repeat-rule fills in unchecked songs (book edited locally, not committed)
+- Hand-checked = bare stems before "TODO:" in cancionero/Checked.txt (69); 105 songs unchecked.
+- scratch/cancionero_chords/scan.py lists unchecked songs with chordless runs (16, one is zzz_test_song).
+  fill_rule.py (auto "same-shape stanza" fill) proved too weak: it took chorus chords for verses
+  (no_tengo_miedo, no_longer_slaves, ven_y_llename, jesucristo_basta). Songs were filled by hand instead.
+- Filled (repeat of the matching stanza/line): en_ti_perfecto, jesucristo_basta (stanza 1 row on the two
+  bare 4-line stanzas; bridge lines), no_longer_slaves (oooo lines), no_tengo_miedo (F / C Bb C, line-pair
+  repeat), otra_vez (Em G row), ruah_popular, salmo_23, santo_manchego (2nd Santo block), sopla_senor,
+  ven_y_llename (lines 3-4 = lines 1-2 of each verse).
+- Typos that hid chord lines: cuan_grande "c"→"C", nadie_te_ama "G4sus"→"Gsus4".
+- Left: perdon_helena "FAm" (F Am or Fm?), llevame_ignis and tu_voluntad (no chords to copy),
+  bare parts with no chorded twin (otra_vez "Te escucho decir", santo_manchego Cielo/Bendito/Hosanna).
+- `cancionero.py build cancionero` OK (172 songs, only old warnings). Published with
+  `cancionero.py publish cancionero` (user's go-ahead) → https://fonsthefons.github.io/cancionero/
+
+## 2026-11-28 — Hakuna chords: audit of hand-set chords against the repeat rule (scratch only)
+- House rule (user): a chordless stanza repeats the chords of the earlier stanza with the same shape.
+- scratch/hakuna_chords/invented.py lists every `chord`/`cycle` op in manual.txt (chords set by hand, not
+  copied). audit_rule.py compares fills with earlier stanzas (noisy; used only to find candidates).
+- The 32 published 2026-11-27: the 5 with hand-set chords (bendita_sea_tu_pureza, cuatro_vientos,
+  enciendeme, mi_pobre_loco, que_todo_sea_verdad) all follow the rule. No book change needed.
+- Pending (20 songs with hand ops): only ojala broke it ("Ojalá mío y tuyo…" got Dm/G/C F from the intro
+  loop instead of stanza 1's C/F/C F). manual.txt now `copy 10-12 from 4-8`; note updated. Recited parts
+  (35-43, 60-68) keep the C F Dm G loop as a flagged guess.
+- Review page rebuilt (34 cards, 12 doubts, review_check 0 bad); revisar-hakuna.html refreshed.
+
+## 2026-11-28 — Hakuna chords: first 18 returns applied, rest redone (scratch only, not committed)
+- Reviewer returned 18 songs (copy in scratch/hakuna_chords/returns/correcciones-acordes.json). Applied with
+  apply_corrections.py --songs-dir .../cancionero-hakuna/songs; stems added to applied.txt.
+- Placeholders written out across the whole book: "(Estribillo)" in a_ti_te_alabo and nada (x2),
+  "Repetir Estribillo" in un_segundo. No other estribillo/puente placeholders left (tomad_comed's
+  "(Estribillo x3)" is followed by the chorus written out).
+- What the reviewer changed (returns/diff_review.py): placeholders expanded; copied chords re-placed on
+  the new words; wrong source stanza for parallel verses; repeated choruses copied exactly.
+- realign.py: copied chords go at the same fraction of the line, on the nearest syllable; exact copy when
+  the words are the same. Measured on the returns (returns/eval_realign.py): 469 of 900 chords within 2
+  columns of the reviewer's, column copy 417. Used by manual.py `copy` (+ new `recopy` op, which
+  replaces a wrong fill) and by review_page.py on every automatic fill.
+- Hand pass over the other 37: madre stanza 2 in C (was D), vertigo verse 2 = verse 1 (online confirms),
+  un_dios_debil_hakuna stanza 2 shifted a line, un_dios_debil_pasion chords off "(x2)", siempre_imagine
+  "No sabía…" Dm Am G and "C F Do" -> "C F C", senor_ten_piedad "Cd" -> Cdim7, lo_tienes_delante glued
+  line split. Whole-body overrides live in scratch/hakuna_chords/v2/<stem>.txt (+ .note = doubts).
+  ofertorio, todo, triple_amen dropped (no change; priest's words got chords). Most doubts removed.
+- Review page rebuilt: 34 cards, 12 with notes; review_check.py 0 bad; lyrics_check.py only the two
+  chord renames. File for the reviewer: scratch/hakuna_chords/review/revisar-hakuna.html.
+- Published (user asked): `cancionero.py publish ... -m "Chords from the review of 18 songs; ..."`.
+
+## 2026-11-27 — Hakuna chords: hand fills on the review page (scratch only, not committed)
+- User saw stanzas the fill missed (a_ti_te_alabo: a stanza with one chord-only line counted as
+  "has chords"; a lyric line split in two broke the line-count match).
+- scratch/hakuna_chords/gaps.py lists chordless runs left after guide() (67 songs) and prints a
+  song numbered. manual.txt = hand fills per song (join / copy / chord / cycle / drop / doubt),
+  applied by manual.py on top of guide(); `manual.py` alone checks every song applies.
+- review_page.py now: doubt cards first (red notes), then "just mark OK"; localStorage key
+  hakuna-chords-review2:. Result: 87 cards (55 with doubts, 32 only OK).
+- Checks: review_check.py 87 cards, 0 bad, no JS errors; lyrics_check.py lyrics unchanged except
+  senor_ten_piedad (its "Cd" chord is not parsed as a chord, so it counts as lyrics).
+- Export: cards ticked OK give body (+ comment); unticked cards give only their comment, if any.
+  review_check.py tests both.
+- Page is in Spanish for an outside reviewer: instructions box at the top, Spanish labels, notes
+  (es() in review_page.py translates fill_chords/online_chords notes; manual.txt doubts written
+  in Spanish), download file correcciones-acordes.json; apply command kept as an HTML comment.
+- User asked: add the 32 songs without doubts to cancionero-hakuna. review_page.py writes
+  review/no_doubts.json; applied with apply_corrections.py; `cancionero.py build` 126 songs. Published
+  (user asked): "Fill missing chords in 32 songs (repeated stanzas)", pushed to main. apply_corrections.py now keeps a file's (missing) blank line after `---`;
+  the first run had added one, removed with strip_lead_blank.py (git restore was refused).
+  applied.txt lists those 32: review_page.py and manual.py skip them. Review page: 55 cards left.
+- Not parsed as chords in the song files: "Cd" (senor_ten_piedad), "C F Do" (siempre_imagine).
+
 ## Plan: semitono exceptions editor (2026-11-27)
 Goal: per-psalm exceptions to the semitono rules (which bar each line sings, lines joined on one
 bar, a line's stressed syllable, a word's syllable split), edited in a "Semitono" panel of the
