@@ -162,14 +162,34 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
     copy its lyrics (all verses) and harmony. (2) Chords where Audiveris has none (organ book: Spanish
     "Rem", "Fa#m", score.norm_chord maps them): OCR the band above each staff (Apple Vision via ai-client, in
     pdf-worker's venv; rapidocr in homr-venv as a fallback), keep tokens that parse as chords, place each at
-    the bar/note nearest in x. Same for a system whose lyrics are missing, from the band below. (3) Write
-    the page as MusicXML (scratch/omr/out/<page>.musicxml: parts/voices/staves as the pivot had them, key,
+    the bar/note nearest in x. Same for a system whose lyrics are missing, from the band below.
+    (2b) Born-digital PDFs: when the page comes from a PDF with a text layer, take lyrics and chords from it.
+    These are exact, so no OCR, and they replace Audiveris's for that page.
+    - textlayer.py runs in pdf-worker's venv (it has PyMuPDF, `import fitz`). `page.get_text("rawdict")`
+      gives every character with its font and position. scratch/omr/printed/pdf_glyphs.py shows how.
+    - Test file: scratch/omr/printed/veni-veni-emmanuel-traditional-latin-chant.pdf, page 1. It is the source of
+      pages/veni_veni.png, rendered at 300 dpi, so PDF points × 300/72 = pixels.
+    - That PDF is a MuseScore 2.3.2 export: lyrics and chords are Times text; notes, clefs and rests are
+      MScore-font glyphs (e.g. U+E12D filled head, U+E12C half head); staff lines, stems and beams are
+      drawings.
+    - Telling chords from lyrics: chords sit above the staff and parse with norm_chord, lyrics sit below.
+      Keep verses apart by their baseline y. Hyphens join syllables.
+    - Assign each syllable or chord to the decided note nearest in x, using its notehead glyph's position on
+      the same system.
+    - Detect "usable text layer" by: has text, and the text is not just a scan's OCR layer (a scan has one
+      full-page image). Otherwise fall back to (1)/(2).
+    - Report lyrics and chords before (Audiveris) → after on veni_veni.
+    - Reading the notes themselves from the vector glyphs is out of scope: homr and Audiveris are already
+      100% on this page.
+    (3) Write the page as MusicXML (scratch/omr/out/<page>.musicxml: parts/voices/staves as the pivot had them, key,
     time, lyrics, harmony; pitches spelled for the key) and as multi-voice ABC for abcjs (xml2abc.py from
-    wim.vree.org into scratch, or own writer). (4) review.py: static HTML in scratch/omr/review/: each bar
+    wim.vree.org into scratch, or own writer).
+    (4) review.py: static HTML in scratch/omr/review/: each bar
     still flagged or changed by S6/S7, with crop, rendered result, alternatives, and what decided it.
   done: score.py on each out/<page>.musicxml gives lyrics and chords (organ book chords > 0%); the review page
     opens; the ABC parses back with score.load
-  return: <= 10 lines: lyrics/chords per page before (Audiveris) → after, notes left for review
+  return: <= 10 lines: lyrics/chords per page before (Audiveris) → after (veni_veni from the text layer),
+    notes left for review
 
 - [ ] S9 End-to-end numbers and gate
   repo: /Users/fons/Documents/programs/cancionero-builder
