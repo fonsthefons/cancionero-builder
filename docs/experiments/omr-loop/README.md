@@ -57,6 +57,34 @@ scores them the same way. ~3-6 s per page (32 s for the first, model loading).
 - The two engines fail on different pages (153 vs 151/152): where they disagree is a natural flag for the
   loop; the best of the two is ≥ 90% on every page.
 
+## Voting over several readings (follow-up)
+
+Both engines are deterministic: a second run gives the same notes (homr byte-identical; Audiveris differs only
+by an embedded date). Different input sizes do give homr different readings. `vote.py` reads each page with
+homr at 0.8/0.9/1.0/1.1/1.25× plus Audiveris, then takes a note-by-note majority vote. It aligns every reading
+to the reading that agrees most with the others, ROVER-style; `vote.py selftest` checks the voting. Cells show
+pitch / duration.
+
+| page | homr 1.0× | Audiveris | vote homr ×5 | vote homr ×5 + Audiveris | wrong among agreed notes | wrong among split notes |
+|---|---|---|---|---|---|---|
+| bendigamos | 100 / 100 | 90 / 77 | 100 / 100 | 100 / 100 | 0/87 | 0/27 |
+| organo_151 | 98 / 98 | 65 / 80 | 98 / 98 | 98 / 98 | 0/28 | 0/11 |
+| organo_152 | 97 / 98 | 71 / 74 | 97 / 97 | 97 / 97 | 2/76 | 4/34 |
+| organo_153 | 82 / 88 | 90 / 82 | 76 / 78 | **90 / 92** | 0/23 | 6/26 |
+| organo_281 | 95 / 64 | 95 / 100 | 95 / 64 | 95 / 64 | 0/12 | 8/10 |
+| veni_veni | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 | 0/59 | 0/0 |
+
+The "agreed" columns count voted notes on which all 6 readings agreed. "Split" means at least one reading disagreed.
+
+- **Blind voting barely raises accuracy.** It helps only p.153, where homr + Audiveris reach 90/92 against
+  82/88 for homr alone. The homr-only vote makes p.153 worse: homr's size variants share its mistakes.
+  On p.281 all homr sizes misread the time signature the same way and outvote Audiveris 5 to 1.
+- **Agreement is a reliable "accept" signal.** Notes all readings agree on are wrong 2 times in 285 (0.7%).
+  Split notes are wrong 18 times in 108 (17%). So the correction loop needs to look only at split notes
+  (27% of all notes here); they contain 18 of the 20 wrong notes, and 2 more reference notes are missing.
+- Therefore the loop should *decide* split notes with checks: bar duration against the time signature
+  (this would catch p.281), render-and-compare, or a VLM pick. Counting votes is not enough.
+
 **Gate (≥ 90% pitches on every page), Audiveris alone: not met.** Single-voice pages pass or sit on the line (90-100%);
 the two-voice scans fail. Per the plan, S5-S9 (checks, render-and-compare, candidates, free-VLM vote, OCR
 fallback) were not built. See PROGRESS.md for the options this leaves.

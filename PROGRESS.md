@@ -186,6 +186,15 @@ continue with steps that don't depend on it.
   Pitch: veni 100, bendigamos 100, 151 98, 152 97, 281 95, 153 82 (Audiveris 90 there); no lyrics/chords
   (0%). Table in docs/experiments/omr-loop/README.md. Next (user to decide): S5-S9 with homr for notes,
   Audiveris for lyrics/chords, engine disagreement as a flag.
+- Determinism + voting (user asked). Both engines are deterministic: reruns give the same notes. Rescaling
+  the input gives homr different readings. docs/experiments/omr-loop/vote.py reads each page with homr at 5 sizes
+  plus Audiveris and takes a note-by-note majority vote; it adds `load()` dict passthrough in score.py.
+  Results:
+  - Voting barely raises accuracy (only p.153 improves: 82 → 90 pitch, with Audiveris in the vote).
+  - Notes where all readings agree are wrong 2 times in 285; split notes are wrong 18 times in 108.
+  - So: accept agreed notes, and resolve split notes with checks, render-and-compare or a VLM, not with
+    vote counts.
+  The table is in the README.
 
 ### Blocked
 - S5-S9 omr-loop: gate not met with Audiveris alone (2-voice scans at 65-71% pitches). Not built; homr now
