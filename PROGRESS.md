@@ -25,9 +25,8 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
   render-and-compare or a VLM. The readings themselves are the candidates (replaces "±1 step" generation).
 - Python for the experiment scripts: `scratch/omr/homr-venv/bin/python` (3.12: numpy, cv2, PIL, rapidocr,
   homr). cancionero's `.venv` has none of these and pip installs by agents were denied twice (music21, homr):
-  never pip-install from a step; the user installs verovio before the run
-  (`scratch/omr/homr-venv/bin/pip install verovio`). If it is missing, S6's render-compare part goes to Blocked
-  and S6 keeps the script rules only.
+  never pip-install from a step. The user installed verovio 6.4.1 into homr-venv (2026-11-30); S6 has the
+  tested rendering route.
 - Gate is now: after S9, ≥ 90% pitches on every page and fewer than 10% of notes left for review.
 
 - [x] S1 Install Audiveris, smoke test
@@ -122,13 +121,17 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
   context: docs/experiments/omr-loop/bars.py (its JSON format and functions)
   do: decide.py PAGE: for each doubtful bar choose among its alternatives (the readings' versions, plus the
     voted one). Rules first: drop alternatives whose bar sum ≠ the time signature; if one remains, take it.
-    Then render-and-compare (verovio in homr-venv; SVG → PNG with PyMuPDF via pdf-worker's venv, or another
-    route that needs no install): render each alternative bar with clef/key/time, scale to the box's staff
+    Then render-and-compare. Rendering route tested on 2026-11-30 (scratch/omr/verovio_smoke.py):
+    - verovio 6.4.1 is installed in homr-venv; use
+      `tk.setOptions({"svgViewBox": True, "adjustPageHeight": True, "scale": 40})`, then `renderToSVG`;
+    - convert SVG → PNG with `qlmanage -t -s 1600 -o OUTDIR FILE.svg`, which writes FILE.svg.png padded to a
+      white square, so crop to the ink;
+    - PyMuPDF renders verovio SVG blank or wrongly: don't use it.
+    Render each alternative bar with clef/key/time, scale to the box's staff
     height, stretch to its width, score against the binarised crop (ink IoU or normalised cross-correlation).
     Take the best when it beats the runner-up by a margin (tune on these pages, note the risk of overfitting);
     else mark "close call". Keep the rendered PNGs in scratch/omr/render/ (S7 and S8 reuse them). Selftest: a
-    verovio-rendered bar scores itself above a changed-pitch version. If verovio is not installed, put the
-    render part under Blocked and ship the rules only.
+    verovio-rendered bar scores itself above a changed-pitch version.
   done: selftest ok; on the 6 pages prints doubtful bars decided by rule / by render / close calls, and pitch
     and duration before (vote) → after vs the reference
   return: <= 10 lines
