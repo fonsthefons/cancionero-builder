@@ -36,6 +36,27 @@ Date: 2026-11-30. Plan: `PROGRESS.md` "Plan: omr-loop". Research: `docs/research
 - **Lyrics: 35-94%,** low on scans (faint print, hyphenation).
 - Speed ~10 s per page, free, local. The reference has its own doubts (`*.doubts.md`: a few bars on p.152, p.153).
 
-**Gate (≥ 90% pitches on every page): not met.** Single-voice pages pass or sit on the line (90-100%);
+## homr (follow-up, same pages)
+
+homr 0.7.1 (`pip install "homr[cpu]"` in its own Python 3.12 venv, `scratch/omr/homr-venv`; models download
+into that venv on first run). `homr.py` runs `homr --no-title PAGE` on copies in `scratch/omr/homr/` and
+scores them the same way. ~3-6 s per page (32 s for the first, model loading).
+
+| page | voices | pitch: Audiveris → **homr** | duration: Audiveris → **homr** | notes ref/homr | notes |
+|---|---|---|---|---|---|
+| veni_veni | 1 | 100% → **100%** | 100% → **100%** | 59/59 | |
+| bendigamos | 1 | 90% → **100%** | 77% → **100%** | 114/114 | |
+| organo_281 | 1 | 95% → **95%** | 100% → **64%** | 22/22 | homr misread the time signature |
+| organo_153 | 1 | 90% → **82%** | 82% → **88%** | 49/49 | bars with optional notes in parentheses |
+| organo_152 | 2 | 71% → **97%** | 74% → **98%** | 110/110 | |
+| organo_151 | 2 | 65% → **98%** | 80% → **98%** | 40/39 | |
+
+- **homr reads notes far better, two voices included** (97-98% where Audiveris had 65-71%).
+- **homr reads no lyrics and no chords** (0% everywhere: by design, per its README); Audiveris does (35-94%
+  lyrics, letter-name chords only).
+- The two engines fail on different pages (153 vs 151/152): where they disagree is a natural flag for the
+  loop; the best of the two is ≥ 90% on every page.
+
+**Gate (≥ 90% pitches on every page), Audiveris alone: not met.** Single-voice pages pass or sit on the line (90-100%);
 the two-voice scans fail. Per the plan, S5-S9 (checks, render-and-compare, candidates, free-VLM vote, OCR
 fallback) were not built. See PROGRESS.md for the options this leaves.
