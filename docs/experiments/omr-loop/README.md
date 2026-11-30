@@ -78,13 +78,82 @@ The "agreed" columns count voted notes on which all 6 readings agreed. "Split" m
 
 - **Blind voting barely raises accuracy.** It helps only p.153, where homr + Audiveris reach 90/92 against
   82/88 for homr alone. The homr-only vote makes p.153 worse: homr's size variants share its mistakes.
-  On p.281 all homr sizes misread the time signature the same way and outvote Audiveris 5 to 1.
+  On p.281 all homr sizes read the same wrong durations and outvote Audiveris 5 to 1 (the cause is head fill,
+  not the time signature: see below).
 - **Agreement is a reliable "accept" signal.** Notes all readings agree on are wrong 2 times in 285 (0.7%).
   Split notes are wrong 18 times in 108 (17%). So the correction loop needs to look only at split notes
   (27% of all notes here); they contain 18 of the 20 wrong notes, and 2 more reference notes are missing.
 - Therefore the loop should *decide* split notes with checks: bar duration against the time signature
   (this would catch p.281), render-and-compare, or a VLM pick. Counting votes is not enough.
 
+## Bars (follow-up)
+
+`bars.py` runs the same vote bar by bar and writes `scratch/omr/bars/<page>.json`: per bar the voted notes, each
+reading's alternative, an image box per staff (from the Audiveris `.omr`: stack x-range × staff lines; all 6 pages
+have one, so the image-detection fallback was not built) and doubt flags (split note, bar sum ≠ time signature,
+leap > octave, readings disagree on a system's bar count). The time signature is the readings' one most voted
+bars sum to. Wrong or missing notes vs the reference:
+
+| page | bars | doubtful | wrong in doubtful bars | wrong in clean bars |
+|---|---|---|---|---|
+| bendigamos | 32 | 25 | 0/89 | 0/25 |
+| organo_151 | 6 | 5 | 1/33 | 0/6 |
+| organo_152 | 13 | 12 | 6/102 | 0/8 |
+| organo_153 | 21 | 15 | 7/35 | 0/14 |
+| organo_281 | 8 | 6 | 8/17 | 0/5 |
+| veni_veni | 19 | 0 | 0/0 | 0/59 |
+
+- Every error lands in a doubtful bar, but most bars are doubtful (split alone flags 52 of 99): the flags find
+  where to look, not what to change.
+- p.281's 64% durations: homr reads the scan's half-hollow quarter heads as half notes (bar 1 `F2 F/ G/`, bar 3
+  `F2 G/ E2`), so its bars hold 3-4.5 beats. The time signature is a separate misread (3/4 on 3 of 5 sizes,
+  2/4 on the others and Audiveris) and does not change durations. The voted bars fit 2/4 three times and 3/4
+  twice, so 2/4 is kept; the sum flag marks 5 of the 8 bars.
+
 **Gate (≥ 90% pitches on every page), Audiveris alone: not met.** Single-voice pages pass or sit on the line (90-100%);
 the two-voice scans fail. Per the plan, S5-S9 (checks, render-and-compare, candidates, free-VLM vote, OCR
 fallback) were not built. See PROGRESS.md for the options this leaves.
+
+## Full score: lyrics, chords, MusicXML + ABC (S8)
+
+`ocr.py` (pdf-worker's venv: Apple Vision; rapidocr in homr-venv as fallback) and `textlayer.py` (PyMuPDF) cache
+OCR lines and a born-digital PDF's text; `full.py` puts lyrics and chords on decide.py's notes (text layer if usable,
+else Audiveris aligned by vote.align, plus OCR for systems with none) and writes `scratch/omr/out/<page>.musicxml` +
+`.abc`; `review.py` writes `scratch/omr/review/index.html` (close calls and changed bars). Lyrics / chords vs the
+reference, Audiveris → out:
+
+| page | text from | lyrics | chords | notes left for review |
+|---|---|---|---|---|
+| veni_veni | PDF text layer | 94% → 98% | 60% → 100% | 0/59 |
+| bendigamos | Audiveris | 79% → 77% | 84% → 84% | 13/114 |
+| organo_151 | Audiveris + OCR | 0% → 88% | 0% → 90% | 8/39 |
+| organo_152 | Audiveris + OCR | 41% → 57% | 0% → 83% | 3/110 |
+| organo_153 | Audiveris + OCR | 63% → 63% | 0% → 73% | 9/47 |
+| organo_281 | Audiveris + OCR | 35% → 70% | 0% → 89% | 0/22 |
+
+## Full loop on the 6 pages (S9, run.py)
+
+`run.py` (homr-venv; AI calls in pdf-worker's venv) chains audiveris → homr → vote → bars → decide → ocr → choose →
+full for each page. Cached steps are skipped, so most times below are a warm rerun, not a cold run.
+Pitch / duration / lyrics / chords as a percentage. "Loop" = `scratch/omr/out/` after decide, choose and full.
+
+| page | homr alone | Audiveris alone | after loop | notes for review (full.py) | bars: rule / render / VLM | AI calls (answers) | s/page |
+|---|---|---|---|---|---|---|---|
+| veni_veni | 100 / 100 / 0 / 0 | 100 / 100 / 94 / 60 | 100 / 100 / 98 / 100 | 0/59 (0%) | 0 / 0 / 0 | 0 (0) | 1 |
+| bendigamos | 100 / 100 / 0 / 0 | 90 / 77 / 79 / 84 | 100 / 100 / 77 / 84 | 13/114 (11%) | 12 / 2 / 3 | 3 (9) | 24 |
+| organo_281 | 95 / 64 / 0 / 0 | 95 / 100 / 35 / 0 | 95 / 100 / 70 / 89 | 0/22 (0%) | 6 / 0 / 0 | 0 (0) | 1 |
+| organo_153 | 82 / 88 / 0 / 0 | 90 / 82 / 63 / 0 | 88 / 90 / 63 / 73 | 9/46 (20%) | 8 / 2 / 3 | 3 (9) | 23 |
+| organo_152 | 97 / 98 / 0 / 0 | 71 / 74 / 41 / 0 | 97 / 100 / 57 / 83 | 3/110 (3%) | 13 / 5 / 1 | 1 (3) | 23 |
+| organo_151 | 98 / 98 / 0 / 0 | 65 / 80 / 0 / 0 | 95 / 98 / 88 / 90 | 8/39 (21%) | 2 / 4 / 2 | 2 (6) | 23 |
+
+- The AI calls decided 6 of 9 close calls right (bendigamos 3/3, organo_153 1/3, organo_152 1/1, organo_151 1/2).
+  gemma-4-31b-it hit OpenRouter 429 rate limits on 4 pages and answered nothing; the other three models answered.
+- Bars decided by VLM are the decided close calls; the rest of the close calls stay flagged.
+- run.py's own "notes for review" column reads 0% on every page (it counts only close calls with no VLM winner),
+  while full.py's count above is the one that matches the review page. The gate uses run.py's column for the
+  review test, but the full.py count fails it on three pages anyway.
+- organo_153 went 90 → 88 pitch after the loop: decide.py's sum rule picked a 2-beat bar where the print has
+  optional notes in parentheses (see S6 in PROGRESS.md).
+
+Gate: NOT met. organo_153 is at 88% pitches after the loop (< 90%), and its review share is 20% (≥ 10%);
+bendigamos (11%) and organo_151 (21%) are also over 10% by full.py's count.

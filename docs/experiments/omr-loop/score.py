@@ -64,6 +64,16 @@ def norm_chord(s: str) -> str:
     return m.group(1) + ("m" if minor else "") + ("7" if "7" in rest and "maj" not in rest else "")
 
 
+# one printed chord symbol, letter or Spanish names ("Rem", "Fa#m", "La4-6", "Am/E")
+CHORD = re.compile(r"(?:[A-G]|Do|Re|Mi|Fa|Sol|La|Si)[#b]?(?:maj7|m7|m6|m|7|6|9|dim|aug|sus[24]|4-6)?(?:/[A-G][#b]?)?$")
+
+
+def harmony_name(el) -> str:
+    """norm_chord of a MusicXML <harmony> element."""
+    alt = {1: "#", -1: "b"}.get(int(float(el.findtext("root/root-alter") or 0)), "")
+    return norm_chord(el.findtext("root/root-step", "") + alt + KINDS.get((el.findtext("kind") or "major").strip(), ""))
+
+
 def norm_syllable(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFC", s).lower() if c.isalnum())
 
@@ -160,9 +170,7 @@ def parse_xml(path: Path) -> dict:
                     if time is None and el.find("time") is not None:
                         time = (int(el.findtext("time/beats")), int(el.findtext("time/beat-type")))
                 elif el.tag == "harmony":
-                    alt = {1: "#", -1: "b"}.get(int(float(el.findtext("root/root-alter") or 0)), "")
-                    kind = KINDS.get((el.findtext("kind") or "major").strip(), "")
-                    chords.append(norm_chord(el.findtext("root/root-step", "") + alt + kind))
+                    chords.append(harmony_name(el))
                 elif el.tag == "note":
                     if el.find("grace") is not None or not el.findtext("duration"):
                         continue
@@ -277,6 +285,7 @@ def selftest() -> None:
     same = score(ref, ref)
     assert (same["pitch"], same["duration"], same["key"], same["time"], same["lyrics"], same["chords"]) == (1, 1, 1, 1, 1, 1), report(same)
     assert [norm_chord(c) for c in ("Rem", "Fa#m", "Sol7", "La4-6", "Do", "Sib", "Am/E")] == ["Dm", "F#m", "G7", "A", "C", "Bb", "Am"]
+    assert all(CHORD.match(c) for c in ("Rem", "Fa#m", "La4-6", "Am/E", "Bb7")) and not any(CHORD.match(c) for c in ("Rex", "ma", "Em-"))
     assert same["notes_ref"] == 10 and len(load(ref)["lyrics"]) == 6 and load(ref)["chords"] == ["G", "D7"]
     x = score(ref, xml)
     assert (x["pitch"], x["duration"], x["key"], x["time"], x["lyrics"], x["chords"]) == (1, 1, 1, 1, 1, 1), report(x)

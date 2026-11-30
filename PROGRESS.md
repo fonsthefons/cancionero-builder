@@ -89,7 +89,7 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
   done: README.md has the table and a "Gate:" line
   return: <= 10 lines: the table, gate verdict
 
-- [ ] S5 Bars: voted notes with bar numbers, image boxes and doubts
+- [x] S5 Bars: voted notes with bar numbers, image boxes and doubts
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: opus    effort: high
@@ -113,7 +113,7 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
     prints per page: bars, doubtful bars, wrong notes inside doubtful vs agreed bars (vs the reference)
   return: <= 10 lines: doubtful bars per page, errors caught by doubts, box source (.omr or detected), p.281 cause
 
-- [ ] S6 Decide doubtful bars: rules, then render-and-compare
+- [x] S6 Decide doubtful bars: rules, then render-and-compare
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: opus    effort: high
@@ -136,7 +136,7 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
     and duration before (vote) → after vs the reference
   return: <= 10 lines
 
-- [ ] S7 Free-VLM multiple choice for close calls
+- [x] S7 Free-VLM multiple choice for close calls
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: sonnet    effort: high
@@ -151,7 +151,7 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
   done: run on the 6 pages prints close calls, decided, right/wrong vs reference
   return: <= 10 lines
 
-- [ ] S8 Full score: lyrics, chords, MusicXML + ABC out, review page
+- [x] S8 Full score: lyrics, chords, MusicXML + ABC out, review page
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: opus    effort: high
@@ -256,6 +256,36 @@ continue with steps that don't depend on it.
     vote counts.
   The table is in the README.
 - Plan revised (user asked): S5-S9 rewritten for the homr ×5 + Audiveris vote; unblocked.
+- S9 2026-11-30: runner couldn't write run.py; retry (implementer haiku/medium) stopped by the user mid-run.
+  Resume: rerun S9 as implementer; S5-S8 work is uncommitted on feature/omr-loop (commit it with S9);
+  any partial run.py/README edits from the stopped retry need a check.
+- S5 2026-11-30: pass (bars.py selftest ok; 6 pages run). Doubtful 63/99 bars; every wrong note lies in a
+  doubtful bar (clean bars 0 wrong). Boxes from .omr. p.281: homr reads hollow quarter heads as halves.
+- S6 2026-11-30: docs/experiments/omr-loop/decide.py (selftest ok; `decide.py` on the 6 pages →
+  scratch/omr/decide/<page>.json, renders in scratch/omr/render/). 63 doubtful bars: rule 35, render 9, close 9,
+  nothing to choose 10 (vote kept). Pitch/duration vote → decided: 281 95/64 → 95/100, 152 97/97 → 97/100,
+  153 90/92 → 88/90 (the sum rule picks Audiveris's 2-beat bar 17 where the print has optional notes in
+  parentheses), others unchanged. MARGIN 0.025 tuned on these 22 rendered choices (overfitting risk).
+- S8 2026-11-30: docs/experiments/omr-loop/ocr.py (Apple Vision via ai-client in pdf-worker's venv, rapidocr
+  fallback → scratch/omr/ocr/), textlayer.py (PyMuPDF; veni_veni's PDF: noteheads U+E12C/D, hyphens are drawn
+  4 pt dashes, not text; organ PDF pages detected as "no text" → fallback; selftest ok), full.py (Audiveris
+  lyrics/harmony copied onto the decided notes by vote.align, verses renumbered per system, OCR for systems with
+  none, text layer replaces all on veni_veni → scratch/omr/out/<page>.musicxml + .abc, own ABC writer; selftest
+  ok), review.py (scratch/omr/review/index.html). bars.read now also keeps per note lyrics ("ly"), harmonies
+  ("h"), voice keys and clefs; score.py gained CHORD and harmony_name. Lyrics / chords Audiveris → out:
+  veni 94→98 / 60→100 (text layer), bendigamos 79→77 / 84→84, 151 0→88 / 0→90, 152 41→57 / 0→83,
+  153 63→63 / 0→73, 281 35→70 / 0→89. Notes left for review (close calls): 33 of 391.
+  Limits: note x on scans estimated from bar boxes and offsets (header width guessed); bars.py gives some
+  system-first bars the previous system's box (full.layout works around it); tuplets written as plain
+  fractions in ABC; chord stacks not kept (the pivots have none).
+- S7 2026-11-30: docs/experiments/omr-loop/choose.py (pdf-worker venv; selftest ok; answers cached in scratch/omr/choices/,
+  results in choices/<page>.json). 9 close calls, truth among the candidates in 8; majority decided 9, right 6, wrong 3
+  (exactly 2/3, n=9: weak). Per model right: nemotron-3.5-super 6/9, nemotron-3-nano-omni 5/9, particle-1 6/9; gemma-4
+  always 429 (skipped for the run after its first failure). Votes are not saved into decide/*.json.
+- S9 2026-11-30: docs/experiments/omr-loop/run.py ran all steps on the 6 pages (cached steps skipped); table and
+  "Gate:" line in docs/experiments/omr-loop/README.md. **Gate NOT met**: organo_153 88% pitches after the loop;
+  notes for review 11-21% on bendigamos, organo_153, organo_151 (full.py count). run.py's review column reads 0%
+  everywhere, which disagrees with full.py's count (noted in the README). AI: 6 of 9 close calls right; gemma 429s.
 
 ### Blocked
 
@@ -1750,6 +1780,14 @@ read as images; the text layer is OCR noise).
 - cancionero-liturgia: the same fix was hand-patched into its index.html and published
   (commit 0cec06c). Not rebuilt from the builder: that would also publish PR #60
   (control panel), merged after the book's last build; its next build carries the fix.
+
+## 2026-11-30: OMR bars (docs/experiments/omr-loop/bars.py)
+
+- New bars.py: bar-aware vote over the 6 readings → scratch/omr/bars/<page>.json (voted notes, alternatives per
+  reading, .omr boxes per staff, doubt flags). `bars.py selftest` ok; results in the omr-loop README.
+- All wrong notes fall in doubtful bars (0 in clean bars), but 63 of 99 bars are doubtful.
+- p.281 durations: homr reads quarter heads as halves (not the time signature). Image-detection fallback for boxes
+  not built: every page has an .omr.
 
 ## Blocked
 
