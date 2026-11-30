@@ -27,6 +27,7 @@ from vote import PAGES, SCALES, homr  # noqa: E402
 HERE = Path(__file__).parent
 REPO = HERE.parents[2]
 AI_PY = Path("/Users/fons/Documents/programs/pdf-worker/.venv/bin/python")
+UPSCALE = Path("/Users/fons/Documents/programs/random-tools/image-tools/tools/upscale/upscale.py")
 
 
 def page_png(src: Path, page: int) -> Path:
@@ -37,7 +38,10 @@ def page_png(src: Path, page: int) -> Path:
         subprocess.run([str(AI_PY), str(HERE / "pdf_page.py"), str(src), str(page), str(tmp)], check=True)
         name = f"{src.stem}-p{page}"
     else:
-        Image.open(src).convert("RGB").save(tmp)
+        # small web images read badly (staff-line gap must be ~20 px): enlarge by a whole factor (768 px -> 3x,
+        # as tested). Not wider ones: enlarging the 1754 px organ page cost 9 points of duration and 11 of chords.
+        subprocess.run([sys.executable, str(UPSCALE), str(src), str(tmp), "--min-width", "1700"], check=True)
+        Image.open(tmp).convert("RGB").save(tmp)
         name = src.stem
     name = re.sub(r"[^\w-]+", "_", name).strip("_") or "score"
     png = PAGES / f"{name}-{hashlib.sha1(tmp.read_bytes()).hexdigest()[:8]}.png"
@@ -51,7 +55,9 @@ def main():
     ap.add_argument("--page", type=int, default=1)
     ap.add_argument("--out", type=Path, default=REPO / "scratch/scores")
     a = ap.parse_args()
-    png = page_png(a.file.expanduser().resolve(), a.page)
+    if not audiveris.APP.exists():
+        sys.exit(f"Audiveris is not installed: no {audiveris.APP} (see docs/experiments/omr-loop/README.md).")
+    png =page_png(a.file.expanduser().resolve(), a.page)
     print(f"Page image: {png}", flush=True)
     print("Audiveris…", flush=True)
     audiveris.convert(png)

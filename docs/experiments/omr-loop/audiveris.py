@@ -17,9 +17,10 @@ from score import score  # noqa: E402
 
 REPO = Path("/Users/fons/Documents/programs/cancionero-builder")
 PAGES = REPO / "scratch/omr/pages"
-AUD = REPO / "scratch/omr/audiveris"
-OUT = AUD / "out"
-APP = AUD / "Audiveris.app/Contents/MacOS/Audiveris"
+OUT = REPO / "scratch/omr/audiveris/out"
+APP = Path("/Applications/Audiveris.app/Contents/MacOS/Audiveris")
+# Audiveris's own settings folder; OCR needs the full tesseract-ocr/tessdata files (spa, lat, eng), not _fast
+TESSDATA = Path.home() / "Library/Application Support/AudiverisLtd/audiveris/tessdata"
 
 
 def convert(page: Path) -> float:
@@ -30,7 +31,7 @@ def convert(page: Path) -> float:
     subprocess.run([str(APP), "-batch", "-export",
                     "-option", "org.audiveris.omr.text.Language.defaultSpecification=spa+lat",
                     "-output", str(OUT), str(page)],
-                   env={**os.environ, "TESSDATA_PREFIX": str(AUD / "tessdata")},
+                   env={**os.environ, "TESSDATA_PREFIX": str(TESSDATA)},
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return time.monotonic() - started
 

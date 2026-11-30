@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-11-30 — Score reader: auto-enlarge, PDF check, Audiveris out of scratch (branch feature/score-fixes)
+- Images narrower than 1700 px are enlarged by a whole factor with random-tools/image-tools/tools/upscale (new,
+  Lanczos; PR random-tools#7). sips instead of Lanczos on Bendigamos 768 px → 97/97/66/66 vs 100/100/77/84;
+  enlarging the 1754 px organ_281 page hurt (duration 100→91, chords 89→78), hence the threshold.
+- Checked: Bendigamos original webp → 100/100/77/84 (= S9); veni_veni from its PDF (--page 1) → 100/100/94/80.
+- Audiveris now expected in /Applications/Audiveris.app, tessdata in ~/Library/Application Support/AudiverisLtd/
+  audiveris/tessdata (both outside ~/Documents/programs: moved by the user). Work output stays in scratch.
+
 ## 2026-11-30 — Score reader in ui.sh (branch feature/score-ui)
 - New "Read a printed score" card (ui.json) → `cancionero.py score FILE [--page N] [--out DIR]` → runs
   docs/experiments/omr-loop/read_score.py in scratch/omr/homr-venv: Audiveris, homr ×5, bars, decide, OCR, full
