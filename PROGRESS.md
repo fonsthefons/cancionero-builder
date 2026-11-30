@@ -7,6 +7,9 @@
 - Checked: Bendigamos original webp → 100/100/77/84 (= S9); veni_veni from its PDF (--page 1) → 100/100/94/80.
 - Audiveris now expected in /Applications/Audiveris.app, tessdata in ~/Library/Application Support/AudiverisLtd/
   audiveris/tessdata (both outside ~/Documents/programs: moved by the user). Work output stays in scratch.
+- homr's venv moved from scratch/omr/homr-venv to .venv-omr (repo root, gitignored); homr is called as
+  `.venv-omr/bin/python -m homr.main` (bin/homr's #! still names the old path). Its pip/console scripts have
+  the old path too: use `.venv-omr/bin/python -m pip`. Checked: veni_veni PDF re-read by homr, tests 80 passed.
 
 ## 2026-11-30 — Score reader in ui.sh (branch feature/score-ui)
 - New "Read a printed score" card (ui.json) → `cancionero.py score FILE [--page N] [--out DIR]` → runs

@@ -1,7 +1,7 @@
 """Static review page: every bar decide.py left as a close call or changed, with the crop, the rendered result,
 the alternatives and what decided it.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/review.py [PAGE...]   # default: every page with a .ref.abc
+    .venv-omr/bin/python docs/experiments/omr-loop/review.py [PAGE...]   # default: every page with a .ref.abc
 
 Reads scratch/omr/decide/<page>.json and the page image; writes scratch/omr/review/index.html with crops beside it
 and renders (decide.py's, plus the decided bar when no candidate PNG shows it) in scratch/omr/render/.

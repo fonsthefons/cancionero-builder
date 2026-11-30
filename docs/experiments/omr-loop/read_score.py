@@ -1,6 +1,6 @@
 """Read one printed score page → ABC (for abcjs) + MusicXML, with the omr-loop.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/read_score.py FILE [--page N] [--out DIR]
+    .venv-omr/bin/python docs/experiments/omr-loop/read_score.py FILE [--page N] [--out DIR]
 
 FILE: PNG/JPG/WEBP, or a PDF (--page, from 1). Steps: Audiveris, homr ×5 sizes, vote by bar, decide doubtful bars
 (rules + render-and-compare), OCR for chords/lyrics, full score. Writes DIR/<name>.abc and DIR/<name>.musicxml.

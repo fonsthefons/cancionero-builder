@@ -1,6 +1,6 @@
 """Note-by-note majority vote over several OMR readings of a page, scored against the reference.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/vote.py [PAGE.png...]
+    .venv-omr/bin/python docs/experiments/omr-loop/vote.py [PAGE.png...]
 
 Readings: homr on the page scaled 0.8/0.9/1.0/1.1/1.25 (copies in scratch/omr/vote/) and Audiveris
 (audiveris.py's output, run that first). Both engines are deterministic, so rescaling is what makes the
@@ -23,7 +23,7 @@ from score import load, mean_pitch, score, similarity  # noqa: E402
 REPO = Path("/Users/fons/Documents/programs/cancionero-builder")
 PAGES = REPO / "scratch/omr/pages"
 WORK = REPO / "scratch/omr/vote"
-HOMR = REPO / "scratch/omr/homr-venv/bin/homr"
+HOMR = [str(REPO / ".venv-omr/bin/python"), "-m", "homr.main"]  # not bin/homr: its #! line breaks if the venv moves
 SCALES = (0.8, 0.9, 1.0, 1.1, 1.25)
 
 
@@ -35,7 +35,7 @@ def homr(page: Path, scale: float) -> Path:
         if scale != 1.0:
             img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
         img.save(copy)
-        subprocess.run([str(HOMR), "--no-title", str(copy)], check=True, capture_output=True)
+        subprocess.run([*HOMR, "--no-title", str(copy)], check=True, capture_output=True)
     return out
 
 

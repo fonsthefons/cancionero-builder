@@ -1,7 +1,7 @@
 """OCR a page's text lines (for chords and lyrics Audiveris misses) into scratch/omr/ocr/<page>.json.
 
     /Users/fons/Documents/programs/pdf-worker/.venv/bin/python docs/experiments/omr-loop/ocr.py [PAGE.png...]
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/ocr.py [PAGE.png...]   # rapidocr fallback
+    .venv-omr/bin/python docs/experiments/omr-loop/ocr.py [PAGE.png...]   # rapidocr fallback
 
 Apple Vision (ai-client) where ocrmac is installed, else rapidocr. Each line: {"text", "conf", "box": [x0, y0, x1, y1]}
 in page pixels. Pages already done are skipped (delete the JSON to redo one). Standard library + PIL.

@@ -39,7 +39,7 @@ Date: 2026-11-30. Plan: `PROGRESS.md` "Plan: omr-loop". Research: `docs/research
 
 ## homr (follow-up, same pages)
 
-homr 0.7.1 (`pip install "homr[cpu]"` in its own Python 3.12 venv, `scratch/omr/homr-venv`; models download
+homr 0.7.1 (`pip install "homr[cpu]"` in its own Python 3.12 venv, `.venv-omr` at the repo root, gitignored; models download
 into that venv on first run). `homr.py` runs `homr --no-title PAGE` on copies in `scratch/omr/homr/` and
 scores them the same way. ~3-6 s per page (32 s for the first, model loading).
 

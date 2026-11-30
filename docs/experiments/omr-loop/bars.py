@@ -1,8 +1,8 @@
 """Bar-aware vote over the six OMR readings of a page: per bar, the voted notes, the alternatives, an image box
 and doubt flags.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/bars.py [PAGE...]   # default: every page with a .ref.abc
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/bars.py selftest
+    .venv-omr/bin/python docs/experiments/omr-loop/bars.py [PAGE...]   # default: every page with a .ref.abc
+    .venv-omr/bin/python docs/experiments/omr-loop/bars.py selftest
 
 Readings: vote.py's homr copies (scratch/omr/vote/<page>_s080..s125.musicxml) and Audiveris (merged), each note
 keeping its measure. vote.py's vote() picks the pivot and votes; every voted note takes the measure of the pivot

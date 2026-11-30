@@ -1,6 +1,6 @@
 """The whole omr-loop on the test pages, then the numbers for README.md.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/run.py [PAGE...]   # default: the 6 test pages
+    .venv-omr/bin/python docs/experiments/omr-loop/run.py [PAGE...]   # default: the 6 test pages
 
 Once: textlayer.py (PDF sources). Per page, in order: audiveris.py, homr.py, vote.py, bars.py, decide.py, ocr.py,
 choose.py (AI calls), full.py. Each step skips what it already made, so a rerun costs little. Prints a markdown table: pitch / duration /
@@ -23,7 +23,7 @@ REPO = Path("/Users/fons/Documents/programs/cancionero-builder")
 HERE = REPO / "docs/experiments/omr-loop"
 PAGES = REPO / "scratch/omr/pages"
 OMR = REPO / "scratch/omr"
-HOMR_PY = OMR / "homr-venv/bin/python"
+HOMR_PY = REPO / ".venv-omr/bin/python"
 AI_PY = Path("/Users/fons/Documents/programs/pdf-worker/.venv/bin/python")
 TEST_PAGES = ["veni_veni", "bendigamos", "organo_281_este_es_el_dia", "organo_153_resucito",
               "organo_152_pascua", "organo_151_quedate"]
