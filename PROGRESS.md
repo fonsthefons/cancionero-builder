@@ -191,7 +191,7 @@ it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
   return: <= 10 lines: lyrics/chords per page before (Audiveris) → after (veni_veni from the text layer),
     notes left for review
 
-- [ ] S9 End-to-end numbers and gate
+- [x] S9 End-to-end numbers and gate
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:runner
   model: haiku    effort: low
@@ -286,6 +286,7 @@ continue with steps that don't depend on it.
   "Gate:" line in docs/experiments/omr-loop/README.md. **Gate NOT met**: organo_153 88% pitches after the loop;
   notes for review 11-21% on bendigamos, organo_153, organo_151 (full.py count). run.py's review column reads 0%
   everywhere, which disagrees with full.py's count (noted in the README). AI: 6 of 9 close calls right; gemma 429s.
+  Verified by conductor: README "Gate:" line present, PR #73 merged.
 
 ### Blocked
 
