@@ -181,8 +181,15 @@ continue with steps that don't depend on it.
 - **Gate not met** (≥ 90% on every page): S5-S9 Blocked below. Waiting for the user: options are (a) keep
   the loop for single-voice pages only (they pass), (b) try homr on the 2-voice pages, (c) stop here.
 
+- homr tried (user asked, option b). The user installed it (`pip install "homr[cpu]"` into
+  scratch/omr/homr-venv, Python 3.12; the permission system had denied it to me). docs/experiments/omr-loop/homr.py.
+  Pitch: veni 100, bendigamos 100, 151 98, 152 97, 281 95, 153 82 (Audiveris 90 there); no lyrics/chords
+  (0%). Table in docs/experiments/omr-loop/README.md. Next (user to decide): S5-S9 with homr for notes,
+  Audiveris for lyrics/chords, engine disagreement as a flag.
+
 ### Blocked
-- S5-S9 omr-loop: gate not met (2-voice scans at 65-71% pitches). Not built.
+- S5-S9 omr-loop: gate not met with Audiveris alone (2-voice scans at 65-71% pitches). Not built; homr now
+  passes on 5/6 pages, so this can be unblocked with homr as the note engine.
 
 > **Review page to check (hakuna chords, 34 songs, Spanish):**
 > `/Users/fons/Documents/programs/cancionero-builder/scratch/hakuna_chords/review/revisar-hakuna.html`
