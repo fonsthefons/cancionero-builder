@@ -3,7 +3,7 @@ then score.py against each page's reference. Same table as audiveris.py.
 
     .venv/bin/python homr.py [PAGE.png ...]   # default: every scratch/omr/pages/*.png with a .ref.abc
 
-homr runs from its own Python 3.12 venv (scratch/omr/homr-venv; `pip install "homr[cpu]"`).
+homr runs from its own Python 3.12 venv (.venv-omr; `pip install "homr[cpu]"`).
 Pages already converted are not run again.
 """
 import shutil
@@ -18,7 +18,7 @@ from score import score  # noqa: E402
 
 REPO = Path("/Users/fons/Documents/programs/cancionero-builder")
 WORK = REPO / "scratch/omr/homr"
-HOMR = REPO / "scratch/omr/homr-venv/bin/homr"
+HOMR = [str(REPO / ".venv-omr/bin/python"), "-m", "homr.main"]  # not bin/homr: its #! line breaks if the venv moves
 
 
 def convert(page: Path) -> float:
@@ -29,7 +29,7 @@ def convert(page: Path) -> float:
     copy = WORK / page.name
     shutil.copy(page, copy)
     started = time.monotonic()
-    subprocess.run([str(HOMR), "--no-title", str(copy)], check=False)
+    subprocess.run([*HOMR, "--no-title", str(copy)], check=False)
     return time.monotonic() - started
 
 

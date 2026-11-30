@@ -1,7 +1,7 @@
 """Decide each doubtful bar among its candidates: the voted notes and each reading's (from bars.py's JSON).
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/decide.py [PAGE...]   # default: every page with a .ref.abc
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/decide.py selftest
+    .venv-omr/bin/python docs/experiments/omr-loop/decide.py [PAGE...]   # default: every page with a .ref.abc
+    .venv-omr/bin/python docs/experiments/omr-loop/decide.py selftest
 
 Per doubtful bar, per voice: (1) rule: drop candidates whose bar sum != the time signature (a short first or last
 bar is allowed, as in bars.py); if one is left, take it. (2) render-and-compare among the rest (all, if none fit):

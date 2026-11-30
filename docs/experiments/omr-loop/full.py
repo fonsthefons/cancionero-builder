@@ -1,7 +1,7 @@
 """Full score of a page: the decided notes (decide.py) with lyrics and chords, as MusicXML and multi-voice ABC.
 
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/full.py [PAGE...]   # default: every page with a .ref.abc
-    scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/full.py selftest
+    .venv-omr/bin/python docs/experiments/omr-loop/full.py [PAGE...]   # default: every page with a .ref.abc
+    .venv-omr/bin/python docs/experiments/omr-loop/full.py selftest
 
 Run first (pdf-worker's venv): ocr.py (Apple Vision lines, scratch/omr/ocr/) and textlayer.py (scratch/omr/textlayer/).
 Text, per page:

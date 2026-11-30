@@ -278,7 +278,7 @@ def cmd_publish(args):
 
 def cmd_score(args):
     here = Path(__file__).resolve().parent
-    py = here / "scratch/omr/homr-venv/bin/python"
+    py = here / ".venv-omr/bin/python"
     if not py.exists():
         print(f"Score reading needs homr's venv at {py} (and Audiveris in /Applications).", file=sys.stderr)
         return 1
