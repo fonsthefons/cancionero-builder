@@ -280,7 +280,7 @@ def cmd_score(args):
     here = Path(__file__).resolve().parent
     py = here / "scratch/omr/homr-venv/bin/python"
     if not py.exists():
-        print(f"Score reading needs homr's venv at {py} (and Audiveris in scratch/omr/audiveris/).", file=sys.stderr)
+        print(f"Score reading needs homr's venv at {py} (and Audiveris in /Applications).", file=sys.stderr)
         return 1
     cmd = [str(py), str(here / "docs/experiments/omr-loop/read_score.py"), args.file, "--page", str(args.page)]
     if args.out:

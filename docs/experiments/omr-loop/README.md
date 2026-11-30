@@ -4,9 +4,10 @@ Date: 2026-11-30. Plan: `PROGRESS.md` "Plan: omr-loop". Research: `docs/research
 
 ## Setup
 
-- Audiveris 5.11.0 (arm64 DMG, Java bundled) copied to `scratch/omr/audiveris/Audiveris.app`; OCR data
-  (full `tesseract-ocr/tessdata` spa, lat, eng: the legacy engine needs them, `tessdata_fast` fails) in
-  `scratch/omr/audiveris/tessdata`. Install steps in PROGRESS.md's run log (S1).
+- Audiveris 5.11.0 (arm64 DMG from github.com/Audiveris/audiveris releases, Java bundled) in
+  `/Applications/Audiveris.app`; OCR data (full `tesseract-ocr/tessdata` spa, lat, eng: the legacy engine needs
+  them, `tessdata_fast` fails) in `~/Library/Application Support/AudiverisLtd/audiveris/tessdata`, Audiveris's
+  own settings folder. Its work output goes to `scratch/omr/audiveris/out`. Install notes: PROGRESS.md run log (S1).
 - `audiveris.py [PAGE.png...]`: runs Audiveris on each page (skips pages already done; joins the movements
   Audiveris splits a page into at an indented system), then scores it. `score.py REF.abc CAND.(mxl|musicxml|abc)`:
   per-voice pitch and duration similarity (1 - edit distance / length), key, time, lyrics (verse 1 syllables),
