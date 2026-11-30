@@ -186,6 +186,8 @@ def parse_xml(path: Path) -> dict:
 
 
 def load(path) -> dict:
+    if isinstance(path, dict):  # already loaded (vote.py passes voted readings)
+        return path
     p = Path(path)
     return parse_abc(p.read_text()) if p.suffix == ".abc" else parse_xml(p)
 
