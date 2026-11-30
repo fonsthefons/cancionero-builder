@@ -1,5 +1,189 @@
 # Progress
 
+## Plan: omr-loop (2026-11-30)
+Goal: printed score page → full-score MusicXML (all voices, lyrics, chords) via Audiveris, then a script
+correction loop (checks, render-and-compare, candidates, free-VLM multiple choice, OCR fallback) that flags or
+fixes doubtful bars. Out of scope: handwritten staffs (Claude stays), melody-editor integration, voice
+selection/playback UI (future), building it into importer/ (experiment scripts only, per user).
+Branch: feature/omr-loop
+Decisions (user, 2026-11-30): test = 2 lead sheets + 4 organo pages; output = **full score** (MusicXML is the
+master; multi-voice ABC via xml2abc only for abcjs); gate after S4 = ≥ 90% pitches per page, else stop and
+report; scripts live in `docs/experiments/omr-loop/`; user approved running Audiveris (copy of the .app in
+scratch, not /Applications).
+Defaults (mine): music21 and verovio go into cancionero's `.venv` (experiment-only, not in requirements.txt);
+AI calls (OpenRouter, Apple Vision) run with pdf-worker's venv, which has ai_client, as
+`docs/experiments/sheet-music-to-abc/run.py` does; pages rendered at 300 dpi; organ-book scans are 2-page
+spreads: crop one page.
+
+- [x] S1 Install Audiveris, smoke test
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: inline
+  model: opus    effort: low
+  after: -
+  context: none
+  do: Download the 5.11.0 macOS arm64 DMG from https://github.com/Audiveris/audiveris/releases (check the
+    asset name) with curl -L into scratch/omr/audiveris/. Mount it inside scratch
+    (`hdiutil attach -nobrowse -mountpoint scratch/omr/audiveris/mnt DMG`), copy Audiveris.app to
+    scratch/omr/audiveris/, detach. It bundles Java. CLI (handbook): `Audiveris.app/Contents/MacOS/Audiveris
+    -batch -export -output OUT INPUT` → OUT/<name>.mxl (+ .omr). Test on scratch/omr/printed/veni_veni page
+    rendered at 300 dpi. If it writes config/tessdata under ~/Library, note it here. Get Spanish+Latin
+    Tesseract data if lyrics need it (find the constant/folder in the handbook).
+  done: `ls scratch/omr/audiveris/out/` shows a .mxl for veni_veni
+  return: <= 10 lines: install path, exact CLI line, run time per page, any files written outside the repo
+
+- [x] S2 Test set and references (6 pages)
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S1
+  context: scratch/omr/printed/ref_veni_veni.abc, ref_bendigamos.abc (format); organo/Cancionero-Organo.pdf
+    (331 scanned pages, 2-page spreads, e.g. p. 150)
+  do: Pick 4 single pages from organo/Cancionero-Organo.pdf: short, printed, with chords and lyrics; at least
+    one with 2 voices. Render each spread at 300 dpi and crop the one page → scratch/omr/pages/<name>.png; copy
+    the 2 lead sheets there too (veni_veni from the PDF at 300 dpi, bendigamos.png from the webp). Transcribe
+    each page by eye (zoom crops; scratch/staff_guides.py helps) into scratch/omr/pages/<name>.ref.abc: full
+    score, `V:` per voice, K:/M:/L:1/4, chords as "C" in quotes, lyrics as w: lines (verse 1 only), repeats as
+    printed. Write doubts per bar in <name>.doubts.md. Bendigamos: re-check bar 30 and the ending layout.
+  done: `ls scratch/omr/pages/` shows 6 .png + 6 .ref.abc
+  return: <= 10 lines: the 6 pages (source page numbers), voices per page, notes per page, doubts
+
+- [x] S3 Scorer for full scores
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: medium
+  after: S1
+  context: docs/experiments/sheet-music-to-abc/run.py:55-120 (parse, similarity), printed.py (layout)
+  do: Install music21 into .venv. docs/experiments/omr-loop/score.py: `score.py REF.abc CANDIDATE.(mxl|abc)`
+    → per voice (pair voices by order and mean pitch): pitch and duration similarity (reuse run.py's
+    similarity), key right, time signature right, lyrics syllables similarity, chord symbols similarity; and a
+    note-weighted page total. Read both files with music21 (it reads ABC with voices and .mxl). Chords inside a
+    voice: notes ordered low→high. `score.py selftest` with a tiny 2-voice example (ref vs itself = 100%,
+    one pitch changed < 100%).
+  done: `.venv/bin/python docs/experiments/omr-loop/score.py selftest` prints ok
+  return: <= 10 lines
+
+- [x] S4 Audiveris on the 6 pages, gate
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:runner
+  model: haiku    effort: low
+  after: S2,S3
+  context: none
+  do: docs/experiments/omr-loop/audiveris.py PAGE... runs the S1 CLI line per page into scratch/omr/audiveris/out/
+    (skip pages already done), then score.py per page; prints a markdown table (page, voices, notes, pitch,
+    duration, key, lyrics, chords, seconds). Write the table + gate verdict (≥ 90% pitches on every page?) in
+    docs/experiments/omr-loop/README.md. If the gate fails, mark S5–S9 Blocked "gate not met" and stop.
+  done: README.md has the table and a "Gate:" line
+  return: <= 10 lines: the table, gate verdict
+
+- [ ] S5 Bars, boxes and checks
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S4
+  context: docs/experiments/omr-loop/score.py; one .omr from scratch/omr/audiveris/out (zip of XML: inspect
+    its sheet/inter structure for bounds and grade)
+  do: docs/experiments/omr-loop/bars.py OMR MXL → JSON per bar per staff: image box (from .omr measure/staff
+    bounds), notes, and flags: duration ≠ time signature (pickup and last bar allowed), symbol grade below a
+    threshold (if .omr has grades; else say so), syllables vs notes per system, chord not in key and not
+    containing the bar's main notes, leap > octave, missing key/time. Also export multi-voice ABC
+    (xml2abc.py from wim.vree.org into scratch, or music21) beside the .mxl. Unit self-test on a synthetic bar.
+  done: `.venv/bin/python docs/experiments/omr-loop/bars.py selftest` ok, and run on one page lists flagged bars
+  return: <= 10 lines: flags per page, how many flagged bars are truly wrong vs the reference
+
+- [ ] S6 Render-and-compare, candidates
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S5
+  context: docs/experiments/omr-loop/bars.py
+  do: Install verovio into .venv. compare.py: render one bar (with clef/key/time) via verovio to PNG, scale to
+    the bar's image box height, align horizontally (stretch), similarity on binarised images (e.g. IoU of ink
+    or normalised cross-correlation). Candidates for a flagged bar: each uncertain head ±1 step, dots/flags
+    added or removed to make the bar sum, filled↔hollow head; keep ≤ 8. Pick the best if it beats the original
+    and the runner-up by a margin; else mark "close call". Self-test: a bar rendered by verovio scores itself
+    above a changed-pitch version.
+  done: selftest ok; on the 6 pages it reports bars fixed / close / unchanged and pitch accuracy before→after
+  return: <= 10 lines
+
+- [ ] S7 Free-VLM multiple choice for close calls
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: high
+  after: S6
+  context: docs/experiments/sheet-music-to-abc/run.py:137-167 (ai_client call pattern, rate limit, 429s)
+  do: vote.py (run with pdf-worker's .venv/bin/python): for each close call, one image = bar crop (3x, staff
+    guides via scratch/staff_guides.py where it applies) above the 2-3 rendered candidates labelled A/B/C; ask
+    "which candidate matches the top image? answer A, B or C". 3 calls (models nemotron-3.5-super-vl,
+    nemotron-3-nano-omni, particle-1; gemma if not 429), majority wins, else leave flagged. Cache answers in
+    scratch/omr/votes/. Measure: votes right vs reference.
+  done: run on the 6 pages prints close calls, decided, right/wrong vs reference
+  return: <= 10 lines
+
+- [ ] S8 OCR fallback and review page
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: medium
+  after: S5
+  context: /Users/fons/Documents/programs/ai-client README (Apple Vision OCR call); docs/experiments/omr-loop/bars.py
+  do: ocr.py (pdf-worker venv): when a system's lyrics or chords from Audiveris are missing or flagged, OCR the
+    band below/above the staff with Apple Vision, assign words/chords to notes by x. review.py: static HTML in
+    scratch/omr/review/ listing each flagged/changed bar: image crop, rendered result, candidates, what decided
+    it (script/vote/none).
+  done: review page exists for the 6 pages; ocr.py reports lyrics/chords similarity before→after
+  return: <= 10 lines
+
+- [ ] S9 End-to-end numbers
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:runner
+  model: haiku    effort: low
+  after: S6,S7,S8
+  context: none
+  do: run.py PAGE... chains audiveris → bars → compare → vote → ocr → score for the 6 pages. Add to README:
+    pitch/duration/lyrics/chords per page for Audiveris alone vs after the loop, bars flagged, fixed by script,
+    by vote, left for review, AI calls used, minutes per page. Commit docs/experiments/omr-loop/ and
+    PROGRESS.md on feature/omr-loop, PR, merge.
+  done: README has the before/after table; PR merged
+  return: <= 10 lines: the table and conclusion
+
+Escalation: a failed step is retried once one level higher (low → medium → high, then sonnet → opus) with the
+failure in its brief; failing again, or no longer fitting the code, it goes under "Blocked" with the reason;
+continue with steps that don't depend on it.
+
+### Run log
+- S1 done (inline). `gh release download 5.11.0 --repo Audiveris/audiveris --pattern '*macosx-arm64.dmg'`;
+  the DMG has a licence prompt, so `hdiutil convert DMG -format UDTO -o audiveris.cdr`, attach with
+  `-mountpoint scratch/omr/audiveris/mnt`, copy Audiveris.app to scratch/omr/audiveris/, detach. Java bundled.
+  CLI: `env TESSDATA_PREFIX=<repo>/scratch/omr/audiveris/tessdata <repo>/scratch/omr/audiveris/Audiveris.app/Contents/MacOS/Audiveris
+  -batch -export -option org.audiveris.omr.text.Language.defaultSpecification=spa+lat -output
+  <repo>/scratch/omr/audiveris/out PAGE.png...` → out/<name>.mxl + .omr; ~10-20 s per page.
+  OCR needs the full tesseract-ocr/tessdata files (legacy engine), not tessdata_fast: spa, lat, eng in
+  scratch/omr/audiveris/tessdata. Pages need interline ~20 px: the 768x1024 Bendigamos webp was upscaled 3x
+  (scratch/omr/render_leadsheets.py → scratch/omr/pages/).
+  Outside the repo: Audiveris created `~/Library/Application Support/AudiverisLtd/audiveris/` (empty
+  tessdata/, config, logs). Smoke result: both pages → notes, chord symbols and lyrics (all verses);
+  Veni Veni F#m chords read as lyric text "Fjim"; Bendigamos key read as none (C, right).
+- S3 done (implementer sonnet/medium). `pip install music21` was denied by the permission system, so
+  score.py uses the stdlib only (zipfile + xml.etree for .mxl, ABC tokenizer adapted from run.py; V:, "chords",
+  w:, [stacks]). selftest ok. Real check: Audiveris veni_veni vs the melody reference: 59/59 notes, pitch
+  1.00, duration 1.00, key right. Limits: tuplets and `>` ignored in ABC; lyrics/chords compared per page.
+- S2 done (implementer opus/high). scratch/omr/pages/: veni_veni (1 voice, 59 notes), bendigamos (1 voice,
+  103), organo_151 "Quédate y vela conmigo" (2 voices on one staff, 19+19), organo_152 "Pascua: Cristo Jesús
+  resucitó" (2 voices, 51+53, 6/8), organo_153 "Resucitó el Señor" (1 voice, 49), organo_281 "Éste es el día
+  del Señor" (1 voice, 22); each with .ref.abc and .doubts.md. The old Bendigamos melody reference had errors
+  (bar 30 is dotted rhythms; bars 14, 17). Organ chords are Spanish ("Rem", "Fa#m"): score.py now maps them.
+  Scan staff lines are faint/skewed: staff_guides.py found none; new scratch/omr/guides.py works on them.
+  Also scratch/omr/organo_pages.py, crop.py, check_abc.py.
+- S4 done (inline: the script is small). docs/experiments/omr-loop/audiveris.py runs + scores; table in
+  docs/experiments/omr-loop/README.md. Pitch: veni_veni 100%, organo_281 95%, bendigamos 90%, organo_153 90%,
+  organo_152 71%, organo_151 65% (the last two: 2 voices on one staff). Chords 0% on the organ book (Spanish
+  names). Fixed on the way: score.py treated "no key signature" ≠ C; Audiveris splits a page with an indented
+  system into .mvt1/.mvt2.mxl (audiveris.py joins them).
+- **Gate not met** (≥ 90% on every page): S5-S9 Blocked below. Waiting for the user: options are (a) keep
+  the loop for single-voice pages only (they pass), (b) try homr on the 2-voice pages, (c) stop here.
+
+### Blocked
+- S5-S9 omr-loop: gate not met (2-voice scans at 65-71% pitches). Not built.
+
 > **Review page to check (hakuna chords, 34 songs, Spanish):**
 > `/Users/fons/Documents/programs/cancionero-builder/scratch/hakuna_chords/review/revisar-hakuna.html`
 > Open it in a browser; the reviewer's answers come back as `correcciones-acordes.json`.
