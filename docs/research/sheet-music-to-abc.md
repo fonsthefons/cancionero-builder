@@ -92,6 +92,12 @@ better.
 - Does `gemma-4-31b-it:free` accept images on OpenRouter today?
 - Does Audiveris handle the himnos.pdf staffs (small, with chord letters above)?
 
+## Result (2026-11-30)
+
+Option C measured in `docs/experiments/sheet-music-to-abc/`: three free OpenRouter vision models
+got 7–16% of pitches right on 12 handwritten staffs, with pitch guides; gemma-4-31b was
+rate-limited and not measured. Free OpenRouter models are ruled out for now; keep option A.
+
 ## Proposed experiment
 
 - **Compare:** B (Audiveris 5.x CLI → MusicXML → xml2abc), C (nemotron-3.5-super-vl:free,
