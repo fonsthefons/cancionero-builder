@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-11-30 — Score reader in ui.sh (branch feature/score-ui)
+- New "Read a printed score" card (ui.json) → `cancionero.py score FILE [--page N] [--out DIR]` → runs
+  docs/experiments/omr-loop/read_score.py in scratch/omr/homr-venv: Audiveris, homr ×5, bars, decide, OCR, full
+  score; writes DIR/<name>.abc (abcjs) + .musicxml, default scratch/scores/. PDFs: pdf_page.py (pdf-worker venv,
+  300 dpi). Work files keyed by name + image hash. VLM step skipped (its answers don't reach the output).
+- Checked: organo_281 through the command → pitch 95 / duration 100 / lyrics 70 / chords 89 (same as S9). Tests 80 passed.
+- Limits: organ-book spreads are 2 pages (crop first); low-res images (interline < ~20 px) read badly, upscale first.
+
 ## Plan: omr-loop (2026-11-30)
 Goal: printed score page → full-score MusicXML + ABC (all voices, lyrics, chords): notes voted from homr
 (5 input sizes) + Audiveris, doubtful bars decided by rules, render-and-compare and a free-VLM multiple

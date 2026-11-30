@@ -17,6 +17,9 @@
     {"id": "links", "title": "Find missing links", "blurb": "Find Spotify/YouTube links for songs that have none.", "command": "links",
      "steps": ["Pick the book.", "Press Run."], "show": ["book", "limit"],
      "fields": {"book": {"label": "Book", "kind": "choice", "options": ["cancionero", "cancionero-hakuna", "cancionero-pagano", "cancionero-liturgia", "cancionero-organo"]}, "limit": {"label": "At most this many songs"}}},
+    {"id": "score", "title": "Read a printed score", "blurb": "One score page (image or PDF page) → ABC for abcjs + MusicXML.", "command": "score",
+     "steps": ["Pick the image or PDF (and the page for a PDF).", "Press Run (a few minutes per page).", "Bars still in doubt are counted at the end: check them by eye."], "show": ["file", "page", "out"],
+     "fields": {"file": {"label": "Image or PDF"}, "page": {"label": "PDF page (from 1)"}, "out": {"label": "Output folder (default scratch/scores)"}}},
     {"id": "build", "title": "Rebuild a book", "blurb": "Rebuild index.html after editing songs by hand.", "command": "build",
      "steps": ["Pick the book.", "Press Run."], "show": ["book"],
      "fields": {"book": {"label": "Book", "kind": "choice", "options": ["cancionero", "cancionero-hakuna", "cancionero-pagano", "cancionero-liturgia", "cancionero-organo"]}}}

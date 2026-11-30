@@ -33,6 +33,9 @@ cancionero-builder: builds song-book websites (one folder + GitHub Pages per boo
   .venv/bin/python cancionero.py publish mybook
       rebuild, commit and push: the website updates
 
+  .venv/bin/python cancionero.py score page.png   (or book.pdf --page 3)
+      read a printed score page into ABC (for abcjs) + MusicXML in scratch/scores/ (needs scratch/omr/homr-venv + Audiveris)
+
   .venv/bin/python cancionero.py list
       list the books next to the builder
 

@@ -19,6 +19,7 @@ CANCIONERO_BOOKS if set) or a path to its folder.
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -275,6 +276,18 @@ def cmd_publish(args):
     return 0
 
 
+def cmd_score(args):
+    here = Path(__file__).resolve().parent
+    py = here / "scratch/omr/homr-venv/bin/python"
+    if not py.exists():
+        print(f"Score reading needs homr's venv at {py} (and Audiveris in scratch/omr/audiveris/).", file=sys.stderr)
+        return 1
+    cmd = [str(py), str(here / "docs/experiments/omr-loop/read_score.py"), args.file, "--page", str(args.page)]
+    if args.out:
+        cmd += ["--out", args.out]
+    return subprocess.run(cmd).returncode
+
+
 def cmd_list(args):
     books = find_books()
     if not books:
@@ -455,6 +468,12 @@ def build_parser():
     c.add_argument("-m", "--message", help="commit message (default: the songs added/changed)")
     c.add_argument("--dry-run", action="store_true", help="only show the git commands")
     c.set_defaults(run=cmd_publish)
+
+    c = sub.add_parser("score", help="read a printed score page into ABC (abcjs) and MusicXML")
+    c.add_argument("file", help="page image (PNG/JPG) or PDF")
+    c.add_argument("--page", type=int, default=1, help="PDF page, from 1")
+    c.add_argument("--out", help="output folder (default: scratch/scores)")
+    c.set_defaults(run=cmd_score)
 
     c = sub.add_parser("list", help="list the song books")
     c.set_defaults(run=cmd_list)
