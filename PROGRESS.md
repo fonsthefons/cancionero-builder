@@ -1,19 +1,34 @@
 # Progress
 
 ## Plan: omr-loop (2026-11-30)
-Goal: printed score page → full-score MusicXML (all voices, lyrics, chords) via Audiveris, then a script
-correction loop (checks, render-and-compare, candidates, free-VLM multiple choice, OCR fallback) that flags or
-fixes doubtful bars. Out of scope: handwritten staffs (Claude stays), melody-editor integration, voice
+Goal: printed score page → full-score MusicXML + ABC (all voices, lyrics, chords): notes voted from homr
+(5 input sizes) + Audiveris, doubtful bars decided by rules, render-and-compare and a free-VLM multiple
+choice, lyrics/chords from Audiveris + OCR; what stays doubtful is flagged for review. Out of scope: handwritten staffs (Claude stays), melody-editor integration, voice
 selection/playback UI (future), building it into importer/ (experiment scripts only, per user).
 Branch: feature/omr-loop
 Decisions (user, 2026-11-30): test = 2 lead sheets + 4 organo pages; output = **full score** (MusicXML is the
 master; multi-voice ABC via xml2abc only for abcjs); gate after S4 = ≥ 90% pitches per page, else stop and
 report; scripts live in `docs/experiments/omr-loop/`; user approved running Audiveris (copy of the .app in
 scratch, not /Applications).
-Defaults (mine): music21 and verovio go into cancionero's `.venv` (experiment-only, not in requirements.txt);
-AI calls (OpenRouter, Apple Vision) run with pdf-worker's venv, which has ai_client, as
-`docs/experiments/sheet-music-to-abc/run.py` does; pages rendered at 300 dpi; organ-book scans are 2-page
-spreads: crop one page.
+Defaults (mine): pages rendered at 300 dpi; organ-book scans are 2-page spreads: crop one page. AI calls
+(OpenRouter, Apple Vision) run with pdf-worker's venv (`/Users/fons/Documents/programs/pdf-worker/.venv/bin/python`,
+it has ai_client), as `docs/experiments/sheet-music-to-abc/run.py` does.
+
+**Revised 2026-11-30 after S4 + the homr and voting experiments (README.md of omr-loop):**
+- Engines: homr 0.7.1 reads notes best (97-100% on 5/6 pages, two voices included) but no lyrics or chords;
+  Audiveris reads lyrics (35-94%) and letter-name chords, and some notes homr misses (p.153 90 vs 82, p.281
+  durations 100 vs 64: homr misread the time signature). Both are deterministic; homr on the page rescaled
+  (0.8/0.9/1.0/1.1/1.25×) gives different readings.
+- `vote.py` (merged, PR #69) already reads each page 6 ways and votes note by note (`align`, `vote_voice`,
+  `vote`, per-note "agreed" flags). Agreed notes: wrong 2/285. Split notes: wrong 18/108 (27% of notes).
+  Counting votes does not fix errors (homr's sizes share mistakes): split notes must be **decided** by checks,
+  render-and-compare or a VLM. The readings themselves are the candidates (replaces "±1 step" generation).
+- Python for the experiment scripts: `scratch/omr/homr-venv/bin/python` (3.12: numpy, cv2, PIL, rapidocr,
+  homr). cancionero's `.venv` has none of these and pip installs by agents were denied twice (music21, homr):
+  never pip-install from a step; the user installs verovio before the run
+  (`scratch/omr/homr-venv/bin/pip install verovio`). If it is missing, S6's render-compare part goes to Blocked
+  and S6 keeps the script rules only.
+- Gate is now: after S9, ≥ 90% pitches on every page and fewer than 10% of notes left for review.
 
 - [x] S1 Install Audiveris, smoke test
   repo: /Users/fons/Documents/programs/cancionero-builder
@@ -75,34 +90,47 @@ spreads: crop one page.
   done: README.md has the table and a "Gate:" line
   return: <= 10 lines: the table, gate verdict
 
-- [ ] S5 Bars, boxes and checks
+- [ ] S5 Bars: voted notes with bar numbers, image boxes and doubts
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: opus    effort: high
   after: S4
-  context: docs/experiments/omr-loop/score.py; one .omr from scratch/omr/audiveris/out (zip of XML: inspect
-    its sheet/inter structure for bounds and grade)
-  do: docs/experiments/omr-loop/bars.py OMR MXL → JSON per bar per staff: image box (from .omr measure/staff
-    bounds), notes, and flags: duration ≠ time signature (pickup and last bar allowed), symbol grade below a
-    threshold (if .omr has grades; else say so), syllables vs notes per system, chord not in key and not
-    containing the bar's main notes, leap > octave, missing key/time. Also export multi-voice ABC
-    (xml2abc.py from wim.vree.org into scratch, or music21) beside the .mxl. Unit self-test on a synthetic bar.
-  done: `.venv/bin/python docs/experiments/omr-loop/bars.py selftest` ok, and run on one page lists flagged bars
-  return: <= 10 lines: flags per page, how many flagged bars are truly wrong vs the reference
+  context: docs/experiments/omr-loop/vote.py (whole), score.py:143-190 (parse_xml), audiveris.py:38-58
+    (merged); one .omr from scratch/omr/audiveris/out (zip of XML: find measure/staff/note bounds); one homr
+    .musicxml from scratch/omr/vote/
+  do: docs/experiments/omr-loop/bars.py PAGE → scratch/omr/bars/<page>.json. (1) Load the 6 readings
+    (scratch/omr/vote/<page>_s080..s125.musicxml + Audiveris merged) keeping per note: midi, duration, voice,
+    measure index, and key/time per reading. (2) Vote with vote.py's functions, made bar-aware: each voted note
+    carries the pivot's measure (inserted notes take the previous note's); keep the pivot. (3) Time signature
+    per page: among the readings' time signatures, keep the one that the most voted bars sum to; find out why
+    homr's p.281 durations score 64% (time signature misread → wrong bar sums?) and record it. (4) Per bar per
+    voice: the voted notes, "agreed" (every note agreed), and the alternatives = each reading's notes aligned
+    into that bar (distinct ones only, with which readings gave each). (5) Image box per bar per staff from
+    the .omr (map pivot bars to Audiveris bars by the aligned notes); if the .omr has no usable bounds, detect
+    staves (scratch/omr/guides.py) and barlines (vertical ink across the staff, cv2) on the page image.
+    (6) Doubt flags per bar: split notes, bar sum ≠ time signature (pickup and last bar allowed), leap >
+    octave, readings disagree on the bar count of that system. Selftest on a synthetic 2-reading case.
+  done: `scratch/omr/homr-venv/bin/python docs/experiments/omr-loop/bars.py selftest` ok; run on the 6 pages
+    prints per page: bars, doubtful bars, wrong notes inside doubtful vs agreed bars (vs the reference)
+  return: <= 10 lines: doubtful bars per page, errors caught by doubts, box source (.omr or detected), p.281 cause
 
-- [ ] S6 Render-and-compare, candidates
+- [ ] S6 Decide doubtful bars: rules, then render-and-compare
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: opus    effort: high
   after: S5
-  context: docs/experiments/omr-loop/bars.py
-  do: Install verovio into .venv. compare.py: render one bar (with clef/key/time) via verovio to PNG, scale to
-    the bar's image box height, align horizontally (stretch), similarity on binarised images (e.g. IoU of ink
-    or normalised cross-correlation). Candidates for a flagged bar: each uncertain head ±1 step, dots/flags
-    added or removed to make the bar sum, filled↔hollow head; keep ≤ 8. Pick the best if it beats the original
-    and the runner-up by a margin; else mark "close call". Self-test: a bar rendered by verovio scores itself
-    above a changed-pitch version.
-  done: selftest ok; on the 6 pages it reports bars fixed / close / unchanged and pitch accuracy before→after
+  context: docs/experiments/omr-loop/bars.py (its JSON format and functions)
+  do: decide.py PAGE: for each doubtful bar choose among its alternatives (the readings' versions, plus the
+    voted one). Rules first: drop alternatives whose bar sum ≠ the time signature; if one remains, take it.
+    Then render-and-compare (verovio in homr-venv; SVG → PNG with PyMuPDF via pdf-worker's venv, or another
+    route that needs no install): render each alternative bar with clef/key/time, scale to the box's staff
+    height, stretch to its width, score against the binarised crop (ink IoU or normalised cross-correlation).
+    Take the best when it beats the runner-up by a margin (tune on these pages, note the risk of overfitting);
+    else mark "close call". Keep the rendered PNGs in scratch/omr/render/ (S7 and S8 reuse them). Selftest: a
+    verovio-rendered bar scores itself above a changed-pitch version. If verovio is not installed, put the
+    render part under Blocked and ship the rules only.
+  done: selftest ok; on the 6 pages prints doubtful bars decided by rule / by render / close calls, and pitch
+    and duration before (vote) → after vs the reference
   return: <= 10 lines
 
 - [ ] S7 Free-VLM multiple choice for close calls
@@ -111,38 +139,47 @@ spreads: crop one page.
   model: sonnet    effort: high
   after: S6
   context: docs/experiments/sheet-music-to-abc/run.py:137-167 (ai_client call pattern, rate limit, 429s)
-  do: vote.py (run with pdf-worker's .venv/bin/python): for each close call, one image = bar crop (3x, staff
-    guides via scratch/staff_guides.py where it applies) above the 2-3 rendered candidates labelled A/B/C; ask
-    "which candidate matches the top image? answer A, B or C". 3 calls (models nemotron-3.5-super-vl,
-    nemotron-3-nano-omni, particle-1; gemma if not 429), majority wins, else leave flagged. Cache answers in
-    scratch/omr/votes/. Measure: votes right vs reference.
+  do: choose.py (pdf-worker's venv; vote.py's name is taken): for each close call, one image = the bar crop
+    (3×) above the 2-3 rendered alternatives labelled A/B/C; ask "which candidate matches the top image? Answer
+    A, B or C". 3 calls (nemotron-3.5-super-vl, nemotron-3-nano-omni, particle-1; gemma if not 429), majority
+    wins, else the bar stays flagged. Shuffle the label order per model (position bias). Cache answers in
+    scratch/omr/choices/. Measure votes right vs reference; if below 2/3 right, say so and leave all close calls
+    flagged in S9.
   done: run on the 6 pages prints close calls, decided, right/wrong vs reference
   return: <= 10 lines
 
-- [ ] S8 OCR fallback and review page
+- [ ] S8 Full score: lyrics, chords, MusicXML + ABC out, review page
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
-  model: sonnet    effort: medium
-  after: S5
-  context: /Users/fons/Documents/programs/ai-client README (Apple Vision OCR call); docs/experiments/omr-loop/bars.py
-  do: ocr.py (pdf-worker venv): when a system's lyrics or chords from Audiveris are missing or flagged, OCR the
-    band below/above the staff with Apple Vision, assign words/chords to notes by x. review.py: static HTML in
-    scratch/omr/review/ listing each flagged/changed bar: image crop, rendered result, candidates, what decided
-    it (script/vote/none).
-  done: review page exists for the 6 pages; ocr.py reports lyrics/chords similarity before→after
-  return: <= 10 lines
+  model: opus    effort: high
+  after: S6
+  context: docs/experiments/omr-loop/bars.py, decide.py (formats); score.py:143-190; /Users/fons/Documents/programs/ai-client
+    README (Apple Vision OCR call)
+  do: (1) Lyrics and chords onto the decided notes: align each voice to the Audiveris reading (vote.align) and
+    copy its lyrics (all verses) and harmony. (2) Chords where Audiveris has none (organ book: Spanish
+    "Rem", "Fa#m", score.norm_chord maps them): OCR the band above each staff (Apple Vision via ai-client, in
+    pdf-worker's venv; rapidocr in homr-venv as a fallback), keep tokens that parse as chords, place each at
+    the bar/note nearest in x. Same for a system whose lyrics are missing, from the band below. (3) Write
+    the page as MusicXML (scratch/omr/out/<page>.musicxml: parts/voices/staves as the pivot had them, key,
+    time, lyrics, harmony; pitches spelled for the key) and as multi-voice ABC for abcjs (xml2abc.py from
+    wim.vree.org into scratch, or own writer). (4) review.py: static HTML in scratch/omr/review/: each bar
+    still flagged or changed by S6/S7, with crop, rendered result, alternatives, and what decided it.
+  done: score.py on each out/<page>.musicxml gives lyrics and chords (organ book chords > 0%); the review page
+    opens; the ABC parses back with score.load
+  return: <= 10 lines: lyrics/chords per page before (Audiveris) → after, notes left for review
 
-- [ ] S9 End-to-end numbers
+- [ ] S9 End-to-end numbers and gate
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:runner
   model: haiku    effort: low
-  after: S6,S7,S8
+  after: S7,S8
   context: none
-  do: run.py PAGE... chains audiveris → bars → compare → vote → ocr → score for the 6 pages. Add to README:
-    pitch/duration/lyrics/chords per page for Audiveris alone vs after the loop, bars flagged, fixed by script,
-    by vote, left for review, AI calls used, minutes per page. Commit docs/experiments/omr-loop/ and
-    PROGRESS.md on feature/omr-loop, PR, merge.
-  done: README has the before/after table; PR merged
+  do: run.py PAGE... chains homr ×5 + Audiveris → bars → decide → choose → full score → score for the 6
+    pages (cached steps are skipped). Add to README: per page pitch/duration/lyrics/chords for homr alone,
+    Audiveris alone and after the loop; notes left for review (%); bars decided by rule / render / VLM; AI
+    calls; seconds per page; and the gate verdict (≥ 90% pitches on every page and < 10% notes for review).
+    Commit docs/experiments/omr-loop/ and PROGRESS.md on feature/omr-loop, PR, merge.
+  done: README has the table and a "Gate:" line; PR merged
   return: <= 10 lines: the table and conclusion
 
 Escalation: a failed step is retried once one level higher (low → medium → high, then sonnet → opus) with the
@@ -195,10 +232,9 @@ continue with steps that don't depend on it.
   - So: accept agreed notes, and resolve split notes with checks, render-and-compare or a VLM, not with
     vote counts.
   The table is in the README.
+- Plan revised (user asked): S5-S9 rewritten for the homr ×5 + Audiveris vote; unblocked.
 
 ### Blocked
-- S5-S9 omr-loop: gate not met with Audiveris alone (2-voice scans at 65-71% pitches). Not built; homr now
-  passes on 5/6 pages, so this can be unblocked with homr as the note engine.
 
 > **Review page to check (hakuna chords, 34 songs, Spanish):**
 > `/Users/fons/Documents/programs/cancionero-builder/scratch/hakuna_chords/review/revisar-hakuna.html`
