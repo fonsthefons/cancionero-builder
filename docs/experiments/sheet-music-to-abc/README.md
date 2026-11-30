@@ -35,3 +35,27 @@ pitch guides: 7–16% of pitches against a 99% bar. Not worth prompt tuning: the
 signature and write melodies that aren't on the page. Keep transcribing with Claude (option A
 of the research report); revisit when a stronger free vision model appears, by adding it to
 `MODELS` and running `run.py run` then `run.py score` (saved answers are skipped).
+
+## Follow-up: two printed lead sheets (2026-11-30)
+
+`printed.py run|score`: whole printed pages, no pitch guides, prompt for printed lead sheets,
+`max_tokens=4000`. Pages: *Veni Veni Emmanuel* (typeset PDF, D major, 19 bars, 59 notes) and
+*Bendigamos a Cristo* (scanned typeset page, C major, ~31 bars, 116 notes). Reference: Claude's
+transcription (`scratch/omr/printed/ref_*.abc`; Bendigamos bar 30 and the repeat are uncertain).
+
+| model | song | notes ref/got | pitch | duration | key right |
+|---|---|---|---|---|---|
+| nemotron-3.5-super-vl | veni_veni | 59/64 | 3% | 78%* | no |
+| nemotron-3.5-super-vl | bendigamos | – (cut off at 4000 tokens) | – | – | – |
+| nemotron-3-nano-omni | veni_veni | 59/56 | 20% | 85%* | yes |
+| nemotron-3-nano-omni | bendigamos | 116/126 | 27% | 13% | yes |
+| particle-1 | veni_veni | 59/77 | 27% | 62% | yes |
+| particle-1 | bendigamos | 116/160 | 29% | 21% | yes |
+| gemma-4-31b-it, gemma-4-26b-a4b-it | both | 429 upstream | – | – | – |
+
+\* Meaningless: both nemotron answers are the **chord names** (`Bm Em A D ...`), not notes; the
+scorer reads chord letters as notes and Veni Veni is nearly all quarter notes.
+
+- Printed and clean did not help: chord names copied as melody, or invented tunes (particle-1
+  repeats one made-up 11-bar phrase five times). Key signature read right when there was one.
+- Cost: $0, 10 requests. Conclusion unchanged: free OpenRouter models can't read sheet music.
