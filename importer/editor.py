@@ -9,17 +9,15 @@ so other web pages open in the browser can't change the book.
 """
 
 import html
-import json
 import mimetypes
 import re
 import secrets
 import threading
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 import yaml
+from toolbox.panel.http import serve as serve_http
 
 from builder.build import build_book, load_book_songs
 from builder.create import CreateError, publish_book
@@ -294,80 +292,47 @@ POST_API = {"/api/rows": api_rows, "/api/paste": api_paste, "/api/fetch": api_fe
 
 # ---------- the server ----------
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):  # quiet: the terminal shows only what the editor prints
-        pass
-
-    def parse_request(self):
-        """Refuse other Host names: a web page could point its own name at 127.0.0.1
-        (DNS rebinding) and read the token from the page."""
-        if not super().parse_request():
-            return False
-        port = self.server.server_port
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            self.send_json(403, {"error": "wrong Host"})
-            return False
-        return True
-
-    def send(self, status, data, content_type):
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(data)
-
-    def send_json(self, status, value):
-        self.send(status, json.dumps(value, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
-
-    def api(self, function, data):
-        try:
-            self.send_json(200, function(self.server.book, data))
-        except ApiError as e:
-            self.send_json(e.status, e.body)
-        except (SongError, yaml.YAMLError) as e:
-            self.send_json(400, {"error": str(e)})
-        except Exception as e:  # the page shows it instead of waiting forever
-            self.send_json(500, {"error": f"{type(e).__name__}: {e}"})
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path == "/" and (EDITOR / "index.html").is_file():
-            page = (EDITOR / "index.html").read_text(encoding="utf-8")
-            page = page.replace("{{TOKEN}}", self.server.token).replace("{{BOOK}}", html.escape(self.server.book.title))
-            return self.send(200, page.encode("utf-8"), "text/html; charset=utf-8")
-        if url.path.startswith("/static/"):
-            name = url.path[len("/static/"):]
-            folder = SHARED.get(name, EDITOR)
-            path = folder / name
-            if "/" not in name and "\\" not in name and not name.startswith(".") and path.is_file():
-                kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
-                return self.send(200, path.read_bytes(), kind)
-        if url.path in GET_API:
-            return self.api(GET_API[url.path], {k: v[0] for k, v in parse_qs(url.query).items()})
-        self.send_json(404, {"error": "not found"})
-
-    def do_POST(self):
-        path = urlparse(self.path).path
-        token = self.headers.get("X-Token", "")
-        if not secrets.compare_digest(token.encode(), self.server.token.encode()):
-            return self.send_json(403, {"error": "wrong or missing X-Token"})
-        if path not in POST_API:
-            return self.send_json(404, {"error": "not found"})
-        try:
-            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        except ValueError:
-            data = None
-        if not isinstance(data, dict):
-            return self.send_json(400, {"error": "the request must be a JSON object"})
-        with self.server.lock:  # one change at a time
-            self.api(POST_API[path], data)
-
-
 def make_server(book):
     """The editor's server on a free local port (not started yet)."""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.book, server.token, server.lock = book, secrets.token_urlsafe(16), threading.Lock()
+    token, lock = secrets.token_urlsafe(16), threading.Lock()
+
+    def reply(req, function, data):
+        try:
+            req.json(function(book, data))
+        except ApiError as e:
+            req.json(e.body, e.status)
+        except (SongError, yaml.YAMLError) as e:
+            req.json({"error": str(e)}, 400)
+        except Exception as e:  # the page shows it instead of waiting forever
+            req.json({"error": f"{type(e).__name__}: {e}"}, 500)
+
+    def get_api(function):
+        return lambda req: reply(req, function, {k: v[0] for k, v in req.query.items()})
+
+    def post_api(function):
+        def route(req):
+            if not secrets.compare_digest(req.headers.get("X-Token", "").encode(), token.encode()):
+                return req.json({"error": "wrong or missing X-Token"}, 403)
+            with lock:  # one change at a time
+                reply(req, function, req.read_json())
+        return route
+
+    def page(req):
+        text = (EDITOR / "index.html").read_text(encoding="utf-8")
+        text = text.replace("{{TOKEN}}", token).replace("{{BOOK}}", html.escape(book.title))
+        req.reply(text.encode("utf-8"), "text/html; charset=utf-8")
+
+    def static(path):
+        return lambda req: req.reply(path.read_bytes(), mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+
+    routes = {f"GET {path}": get_api(f) for path, f in GET_API.items()}
+    routes.update({f"POST {path}": post_api(f) for path, f in POST_API.items()})
+    routes["GET /"] = page
+    files = {p.name: p for p in EDITOR.iterdir() if p.is_file() and not p.name.startswith(".")}
+    routes.update({f"GET /static/{name}": static(path) for name, path in
+                   {**files, **{n: d / n for n, d in SHARED.items()}}.items()})
+    server = serve_http(routes)
+    server.token = token
     return server
 
 
