@@ -57,6 +57,7 @@ class Node:
         return [p for p in patterns if not any(fnmatchcase(path, normalize(p)) for path in paths)]
 
 
+# Not toolbox.text.normalize: this turns a glob pattern into ids with slug, keeping its * ? [ characters.
 def normalize(pattern):
     """'Semana I/Domingo/*' -> 'semana_i/domingo/*': segments without glob
     characters are written as ids. `*` also crosses "/"."""

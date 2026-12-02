@@ -1,15 +1,8 @@
 """Small text helpers shared by the build and the importers."""
 
-import re
 import unicodedata
 
-
-def slug(text):
-    """Plain lowercase id: 'Don't Cry' -> 'dont_cry', 'Déjame' -> 'dejame',
-    'Pasión' -> 'pasion'. Used for song file names and tag ids."""
-    plain = unicodedata.normalize("NFD", str(text).casefold().replace("'", "").replace("’", ""))
-    plain = "".join(c for c in plain if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_")
+from toolbox.text.normalize import slug  # noqa: F401 (song file names and tag ids; re-exported)
 
 
 def humanize(tag_id):
