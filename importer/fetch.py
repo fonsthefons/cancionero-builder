@@ -41,6 +41,7 @@ def decode(data, charset=None):
 
 
 def download(url):
+    # Not toolbox.core.download.fetch: it returns bytes only, and decode() needs the response's charset header.
     request = urllib.request.Request(url, headers={
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",

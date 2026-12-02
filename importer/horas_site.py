@@ -34,6 +34,7 @@ GOSPEL = re.compile(r"^c[aá]ntico de (zacar[ií]as|mar[ií]a|sime[oó]n)", re.I
 
 # ---------- one page ----------
 
+# Not toolbox.text.html: it needs per-run font colour state and whitespace collapsing, not plain text.
 class _Runs(HTMLParser):
     """The page body as [(is_red, text)], <BR> as "\n", source line wraps as spaces."""
 
