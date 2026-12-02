@@ -42,8 +42,8 @@ Some song sites need a browser to read; the builder offers to install one the fi
 
 ## Browser page
 
-`./ui.sh` opens the main commands as task cards in a browser page (the control-panel repo, cloned
-by `./install.sh` into `../control-panel`). Tasks are in `ui.json`; `./ui.sh --check` validates them.
+`./ui.sh` opens the main commands as task cards in a browser page (toolbox.panel from the toolbox repo, cloned
+by `./install.sh` into `../toolbox`). Tasks are in `ui.json`; `./ui.sh --check` validates them.
 
 ## Commands
 
