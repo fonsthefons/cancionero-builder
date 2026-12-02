@@ -27,7 +27,7 @@ from vote import PAGES, SCALES, homr  # noqa: E402
 HERE = Path(__file__).parent
 REPO = HERE.parents[2]
 AI_PY = Path("/Users/fons/Documents/programs/pdf-worker/.venv/bin/python")
-UPSCALE = Path("/Users/fons/Documents/programs/random-tools/image-tools/tools/upscale/upscale.py")
+UPSCALE = Path("/Users/fons/Documents/programs/toolbox/toolbox/image/upscale/upscale.py")
 
 
 def page_png(src: Path, page: int) -> Path:
