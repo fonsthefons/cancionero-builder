@@ -6,7 +6,7 @@ version (.shtml) holds the full text.
 import re
 from urllib.parse import urljoin
 
-from .common import Draft, Follow, PreText, SiteError, strip_tags
+from .common import Draft, Follow, SiteError, pre_text, strip_tags
 
 NAME = "LaCuerda"
 DOMAINS = ("lacuerda.net",)
@@ -21,7 +21,7 @@ def parse(page, url):
         raise SiteError("couldn't find the song on this LaCuerda page")
     title = re.search(r"<h1>(.*?)</h1>", page, re.S | re.I)
     artist = re.search(r"<h2>(.*?)</h2>", page, re.S | re.I)
-    text = PreText.text(body.group(1), lambda tag, attrs: tag == "a")
+    text = pre_text(body.group(1), lambda tag, attrs: tag == "a")
     return Draft(
         title=strip_tags(re.sub(r"<span.*?</span>", "", title.group(1), flags=re.S)) if title else None,
         artist=strip_tags(artist.group(1)) if artist else None,

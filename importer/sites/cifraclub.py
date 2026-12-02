@@ -7,7 +7,7 @@ Cifra Club blocks plain downloads, so this site needs the browser engine.
 import json
 import re
 
-from .common import Draft, PreText, SiteError, strip_tags
+from .common import Draft, SiteError, pre_text, strip_tags
 
 NAME = "Cifra Club"
 DOMAINS = ("cifraclub.com", "cifraclub.com.br")
@@ -34,7 +34,7 @@ def parse(page, url):
     return Draft(
         title=strip_tags(title.group(1)) if title else None,
         artist=artist,
-        text=PreText.text(pre.group(1), lambda tag, attrs: tag == "b" and "data-chord-name" in attrs),
+        text=pre_text(pre.group(1), lambda tag, attrs: tag == "b" and "data-chord-name" in attrs),
         marked=True,
         capo=capo.group(1) if capo and capo.group(1) != "0" else None,
     )

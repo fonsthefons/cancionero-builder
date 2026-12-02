@@ -7,7 +7,7 @@ marked, so chord lines are detected like in pasted text.
 import re
 
 from ..clean import is_chord_text
-from .common import Draft, PreText, SiteError, strip_tags
+from .common import Draft, SiteError, pre_text, strip_tags
 
 NAME = "Other site"
 DOMAINS = ()
@@ -17,7 +17,7 @@ def parse(page, url):
     blocks = re.findall(r"<pre[^>]*>(.*?)</pre>", page, re.S | re.I)
     if not blocks:
         raise SiteError("this site isn't supported yet and has no song text block; copy the song and paste it instead")
-    text = PreText.text(max(blocks, key=len), lambda tag, attrs: False)
+    text = pre_text(max(blocks, key=len), lambda tag, attrs: False)
     if not any(is_chord_text(line) for line in text.split("\n")):
         raise SiteError("no chords on this page (some sites draw them in a way that can't be read)")
     title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)

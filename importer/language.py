@@ -7,6 +7,8 @@ Words both languages use ("a", "me", "no", "son"...) are left out.
 
 import re
 
+# Not toolbox.text.language.guess_language: that picks among 7 languages by stopwords; this needs
+# en/es only, skips chord lines and reports whether it is sure.
 from builder.lyrics import is_chord_line
 
 ENGLISH = set("""
