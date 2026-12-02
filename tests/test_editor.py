@@ -32,14 +32,15 @@ def editor(request):
     def call(path, data=None, token=server.token, host=None):
         request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}",
                                          data=None if data is None else json.dumps(data).encode(),
-                                         headers={"X-Token": token} if token else {})
+                                         headers={"X-Token": token, "Origin": f"http://127.0.0.1:{server.server_port}"} if token else {"Origin": f"http://127.0.0.1:{server.server_port}"})
         if host:
             request.add_header("Host", host)
         try:
             with urllib.request.urlopen(request) as response:
                 return response.status, json.loads(response.read())
         except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read())
+            body = e.read()
+            return e.code, json.loads(body) if body.startswith(b"{") else body
 
     yield call, root
     server.shutdown()
