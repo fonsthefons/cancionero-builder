@@ -1,5 +1,48 @@
 # Progress
 
+## Plan: horas-default-session (2026-12-02)
+Goal: Add a "+ default session" button next to Laudes, Vísperas (including Domingo's Primeras/Segundas Vísperas) and Completas hours in Contenido → Liturgia de las Horas that replaces the current session with that hour's configured default songs and opens the Menu drawer. Out of scope: confirmation dialog before replacing, auto-scrolling to the first song, sidebar drawer days/hours expansion, committing or pushing `cancionero-liturgia`.
+Branch: feature/horas-default-session
+Decisions (user, 2026-12-02): applies to Laudes, Vísperas (all), and Completas; replaces current session immediately without confirmation and opens the Menu drawer; configured declaratively in `horas.yaml` (included parts + optional default song id per part, falling back to first song); also update `cancionero-liturgia/horas.yaml` and rebuild its `index.html` without committing/pushing it.
+Defaults (mine): Completas default session includes `[Apertura, Himno, Salmo, Salmo 1, Salmo 2, Nunc Dimittis, Antífona Mariana]` (omitting Responsorio, matching Laudes/Vísperas); clicking the button calls `event.preventDefault()` so the hour `<details>` does not toggle; opening the drawer also ensures `<details id="session">` is open; `.horas-session` is hidden in `@media print`.
+
+- [x] S1 Builder, web UI, liturgia template and unit tests
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: neon   effort: medium
+  after: -
+  context: builder/horas.py:1-134, builder/render.py:48-76,380-394, web/js/core.js:6-19, web/js/session.js:64-96, web/styles.css:574-613,1225-1236, templates/liturgia/horas.yaml:1-34, tests/test_horas.py:24-96
+  do: (1) `builder/horas.py`: parse and validate optional `default_session:` in `horas.yaml` (`defaults: {Part: song_id}`, `hours: {Group: [Part, ...]}`) on the root `Node`; add `default_session_songs(hour, labels, config)` matching the first group whose word appears case-insensitively in `labels` (like `part_list`), iterating the group's parts in configured order, picking `song.id == defaults[part]` when present in `part.songs` else `part.songs[0]`, deduplicating anchors, returning `[]` if unmatched or empty. (2) `builder/render.py`: add optional `extra=""` to `collapsible()` inside `<summary>` right after `</{heading_tag}>`; thread `labels` and `default_session` through `horas_html()` and emit `<button type="button" class="horas-session" data-action="session-load" data-songs="...">+ default session</button>` when an hour has default songs. (3) `web/js/core.js`: pass `event` as 3rd arg to `actionHandlers`. (4) `web/js/session.js`: handle `session-load` with `event.preventDefault()`, filter `dataset.songs` to existing `.song` elements, call `setSession(ids)`, set `document.getElementById("session").open = true`, call `setDrawerOpen(true)`. (5) `web/styles.css`: compact inline `.horas-session` styling (usable tap target on `pointer: coarse`), and hide in `@media print`. (6) `templates/liturgia/horas.yaml`: add `default_session:` for Laudes (`[Apertura, Himno, Salmo 1, Cántico, Salmo 2, Benedictus]`), Vísperas (`[Apertura, Himno, Salmo 1, Salmo 2, Cántico, Magnificat]`), Completas (`[Apertura, Himno, Salmo, Salmo 1, Salmo 2, Nunc Dimittis, Antífona Mariana]`), with `defaults: {Benedictus: benedictus-benedictus, Magnificat: magnificat-magnificat}`. (7) `tests/test_horas.py`: unit tests for validation errors, `default_session_songs` (Laudes, Primeras/Segundas Vísperas, Completas & `completas_2`, omitted Responsorio/Padre Nuestro, pinned default id vs first-song fallback), and rendered button HTML.
+  done: `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python -m pytest /Users/fons/Documents/programs/cancionero-builder/tests` passes with 0 failures
+  return: <= 10 lines: files changed, done result, anything surprising
+
+- [x] S2 Browser check and update/rebuild cancionero-liturgia
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: neon   effort: medium
+  after: S1
+  context: tests/browser/ui_check.py:456-472,624-636, /Users/fons/Documents/programs/hymn_books/cancionero-liturgia/horas.yaml
+  do: (1) In `tests/browser/ui_check.py` (inside `session_checks`, right before `localStorage.clear()` at line 634, guarded by `page.locator(".horas-session").count() > 0`): close the drawer, unfold ancestors of the first `.horas-session` button while keeping its own hour `<details>` closed, click the button, and assert the hour `<details>` stayed closed, the drawer opened, `#session` is open, and `.session-list` / `localStorage` replaced the previous session with `data-songs` in exact order. (2) User explicitly authorized updating `/Users/fons/Documents/programs/hymn_books/cancionero-liturgia`: inspect its `horas.yaml` and `songs/` to verify the exact `song.id` filenames for `17. Benedictus`, `87. Magnificat` (and any other multi-song default-session parts such as `Apertura` or `Antífona Mariana`), add `default_session:` to `/Users/fons/Documents/programs/hymn_books/cancionero-liturgia/horas.yaml`, and rebuild with `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python /Users/fons/Documents/programs/cancionero-builder/cancionero.py build /Users/fons/Documents/programs/hymn_books/cancionero-liturgia`. Do NOT commit or push `cancionero-liturgia`.
+  done: `cancionero.py build /Users/fons/Documents/programs/hymn_books/cancionero-liturgia` exits 0 and `index.html` contains `data-action="session-load"` with expected songs for Laudes, Vísperas, and Completas
+  return: <= 10 lines: files changed, verified song IDs for defaults, sample rendered `data-songs` for Laudes/Vísperas/Completas, anything surprising
+
+- [x] S3 Run pytest and Playwright UI checks on cancionero-liturgia
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:runner
+  model: hydrogen   effort: low
+  after: S2
+  context: none
+  do: Run `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python -m pytest /Users/fons/Documents/programs/cancionero-builder/tests` and `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python /Users/fons/Documents/programs/cancionero-builder/tests/browser/ui_check.py /Users/fons/Documents/programs/hymn_books/cancionero-liturgia`. Report pass/fail counts and any failures.
+  done: both pytest and `ui_check.py` exit 0 with 0 failures across Chromium and WebKit
+  return: <= 10 lines: pytest count, ui_check pass/fail summary, any failures or layout issues
+
+Escalation: a failed step is retried once one level higher (low -> medium -> high, then neon -> carbon) with the failure in its brief; failing again, or no longer fitting the code, it goes under "Blocked" with the reason; continue with steps that don't depend on it.
+
+### Run log
+- S1 (2026-12-02): pass — 89 passed in pytest (used `plan-implementer` with write/shell tools since built-in `implementer` lacked them; `test_editor.py` and `test_ui_tasks.py` required unsandboxed run).
+- S2 (2026-12-02): pass — added `.horas-session` Playwright check in `tests/browser/ui_check.py` and `default_session:` in `cancionero-liturgia/horas.yaml`; rebuilt `cancionero-liturgia/index.html` (295 songs, 63 `session-load` buttons verified for Laudes/Vísperas/Completas; answered `n` to unrelated far-chords prompt).
+- S3 (2026-12-02): pass — ran inline (unsandboxed approval prompts time out in subagents): pytest 89 passed, 0 failed; Playwright `ui_check.py` on `cancionero-liturgia` 419 passed, 0 failed across Chromium and WebKit.
+
 ## 2026-11-30 — Score reader: auto-enlarge, PDF check, Audiveris out of scratch (branch feature/score-fixes)
 - Images narrower than 1700 px are enlarged by a whole factor with random-tools/image-tools/tools/upscale (new,
   Lanczos; PR random-tools#7). sips instead of Lanczos on Bendigamos 768 px → 97/97/66/66 vs 100/100/77/84;

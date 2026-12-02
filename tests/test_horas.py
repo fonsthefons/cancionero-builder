@@ -16,9 +16,9 @@ sys.path.insert(0, str(ROOT))
 from builder import create  # noqa: E402
 from builder.book import load_book  # noqa: E402
 from builder.build import build_book, load_book_songs  # noqa: E402
-from builder.horas import load_horas, place  # noqa: E402
+from builder.horas import default_session_songs, fill, load_horas, place  # noqa: E402
 from builder.lyrics import lyric_line_html  # noqa: E402
-from builder.songs import SongError  # noqa: E402
+from builder.songs import Song, SongError  # noqa: E402
 from test_builder import SONG, write_book  # noqa: E402
 
 HORAS = """\
@@ -151,3 +151,106 @@ def test_new_from_template(scratch, monkeypatch):
     assert (book.root / "tags.yaml").read_text(encoding="utf-8") == "misa:\n  label: Misa\n"  # template wins
     assert (book.root / "horas.yaml").is_file() and (book.root / "songs" / "himno.md").is_file()
     assert 'id="horas-completas-lunes"' in (book.root / "index.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("bad", [
+    "default_session: [Laudes]\n",
+    "default_session:\n  unknown: {}\n",
+    "default_session:\n  defaults: [foo]\n",
+    "default_session:\n  defaults: {Benedictus: 123}\n",
+    "default_session:\n  hours: [Laudes]\n",
+    "default_session:\n  hours: {Laudes: Himno}\n",
+    "default_session:\n  hours: {Laudes: [123]}\n",
+])
+def test_default_session_validation(scratch, bad):
+    path = scratch / "horas.yaml"
+    path.write_text(HORAS + bad, encoding="utf-8")
+    with pytest.raises(SongError, match="default_session"):
+        load_horas(path)
+
+
+def test_default_session_songs():
+    tree = load_horas(ROOT / "templates" / "liturgia" / "horas.yaml")
+
+    def mk(song_id, *horas):
+        return Song(id=song_id, title=song_id, body="", tags={}, horas=list(horas))
+
+    songs = [
+        mk("apertura", "semana_i/domingo/*/apertura", "completas/*/apertura"),
+        mk("himno-l", "semana_i/domingo/laudes/himno"),
+        mk("salmo-1", "semana_i/domingo/*/salmo_1", "completas/miercoles/salmo_1"),
+        mk("cantico", "semana_i/domingo/*/cantico"),
+        mk("salmo-2", "semana_i/domingo/*/salmo_2", "completas/miercoles/salmo_2"),
+        mk("resp", "semana_i/domingo/*/responsorio", "completas/*/responsorio"),
+        mk("benedictus-alt", "semana_i/domingo/laudes/benedictus"),
+        mk("benedictus-benedictus", "semana_i/domingo/laudes/benedictus"),
+        mk("padre-nuestro", "semana_i/domingo/*/padre_nuestro"),
+        mk("mag-alt", "semana_i/domingo/primeras_visperas/magnificat", "semana_i/domingo/segundas_visperas/magnificat"),
+        mk("magnificat-magnificat", "semana_i/domingo/segundas_visperas/magnificat"),
+        mk("salmo-c", "completas/lunes/salmo"),
+        mk("nunc", "completas/*/nunc_dimittis"),
+        mk("antifona", "completas/*/antifona_mariana", "completas/lunes/himno"),  # also in Himno -> deduped
+    ]
+    filled = fill(tree, songs)
+
+    def find_hour(node, target_path, labels=()):
+        if node.path == target_path:
+            return node, labels
+        for child in node.children:
+            found = find_hour(child, target_path, labels + (child.label,))
+            if found:
+                return found
+        return None
+
+    # Laudes: omits Responsorio & Padre Nuestro; pins benedictus-benedictus over benedictus-alt
+    hour, labels = find_hour(filled, "semana_i/domingo/laudes")
+    assert default_session_songs(hour, labels, filled.default_session) == [
+        "song-apertura", "song-himno-l", "song-salmo-1", "song-cantico", "song-salmo-2", "song-benedictus-benedictus"
+    ]
+    # Primeras Vísperas: Salmo 2 before Cántico; pinned magnificat-magnificat absent -> falls back to mag-alt
+    hour, labels = find_hour(filled, "semana_i/domingo/primeras_visperas")
+    assert default_session_songs(hour, labels, filled.default_session) == [
+        "song-apertura", "song-salmo-1", "song-salmo-2", "song-cantico", "song-mag-alt"
+    ]
+    # Segundas Vísperas: pins magnificat-magnificat over mag-alt
+    hour, labels = find_hour(filled, "semana_i/domingo/segundas_visperas")
+    assert default_session_songs(hour, labels, filled.default_session) == [
+        "song-apertura", "song-salmo-1", "song-salmo-2", "song-cantico", "song-magnificat-magnificat"
+    ]
+    # Completas (*completas): uses Salmo, omits Responsorio, deduplicates antifona (in Himno & Antífona Mariana)
+    hour, labels = find_hour(filled, "completas/lunes")
+    assert default_session_songs(hour, labels, filled.default_session) == [
+        "song-apertura", "song-antifona", "song-salmo-c", "song-nunc"
+    ]
+    # Completas (*completas_2): uses Salmo 1 and Salmo 2, omits Responsorio
+    hour, labels = find_hour(filled, "completas/miercoles")
+    assert default_session_songs(hour, labels, filled.default_session) == [
+        "song-apertura", "song-salmo-1", "song-salmo-2", "song-nunc", "song-antifona"
+    ]
+    # Unmatched labels or empty config -> []
+    assert default_session_songs(hour, ("Otro", "Maitines"), filled.default_session) == []
+    assert default_session_songs(hour, labels, {}) == []
+
+
+def test_default_session_button_html(scratch):
+    book = write_book(scratch, songs={
+        "apertura": SONG.format(title="Abre", extra="horas: [semana_i/domingo/laudes/apertura]\n"),
+        "ben-a": SONG.format(title="A Benedictus", extra="horas: [semana_i/domingo/laudes/benedictus]\n"),
+        "benedictus-benedictus": SONG.format(title="Z Benedictus", extra="horas: [semana_i/domingo/laudes/benedictus]\n"),
+        "resp": SONG.format(title="Resp", extra="horas: [semana_i/lunes/laudes/responsorio]\n"),
+        "himno": SONG.format(title="Himno", extra="horas: [completas/lunes/himno]\n"),
+    })
+    book.horas_file.write_text((ROOT / "templates" / "liturgia" / "horas.yaml").read_text(encoding="utf-8"),
+                               encoding="utf-8")
+    build_book(book)
+    html = (scratch / "index.html").read_text(encoding="utf-8")
+    index = html[html.index('<section id="index"'):html.index("</section>", html.index('<section id="index"'))]
+    assert ('<details class="subtag-index" id="horas-semana_i-domingo-laudes"><summary><h5>Laudes</h5>'
+            '<button type="button" class="horas-session" data-action="session-load" '
+            'data-songs="song-apertura,song-benedictus-benedictus">+ default session</button></summary>') in index
+    assert ('<details class="subtag-index" id="horas-completas-lunes"><summary><h4>Lunes</h4>'
+            '<button type="button" class="horas-session" data-action="session-load" '
+            'data-songs="song-himno">+ default session</button></summary>') in index
+    # Hour whose only filled part is omitted (Responsorio) and non-hour branches get no button
+    assert '<details class="subtag-index" id="horas-semana_i-lunes-laudes"><summary><h5>Laudes</h5></summary>' in index
+    assert '<details class="subtag-index" id="horas-semana_i-domingo"><summary><h4>Domingo</h4></summary>' in index
