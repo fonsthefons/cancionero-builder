@@ -21,7 +21,7 @@ for book in cancionero cancionero-hakuna cancionero-pagano cancionero-liturgia c
 done
 
 # The control panel behind ./ui.sh, next to this repo (no pip)
-[ -d ../control-panel ] || try "clone control-panel" git clone -q git@github.com:fonsthefons/control-panel.git ../control-panel
+[ -d ../toolbox ] || try "clone toolbox" git clone -q git@github.com:fonsthefons/toolbox.git ../toolbox
 
 # 4. Tests
 try "tests" .venv/bin/python -m pytest tests -q -p no:cacheprovider
