@@ -2,16 +2,15 @@
 written once with chords and again without)."""
 
 import re
-import unicodedata
 
 from builder.lyrics import BOLD_MARK, LABEL_RE, clean_line, is_chord_line
+from toolbox.text.normalize import strip_accents
 
 REPEAT_MARK_RE = re.compile(r"\(?\bx\d{1,2}\)?")
 
 
 def _norm(line):
-    text = unicodedata.normalize("NFD", clean_line(line).casefold())
-    text = REPEAT_MARK_RE.sub("", "".join(c for c in text if not unicodedata.combining(c)))
+    text = REPEAT_MARK_RE.sub("", strip_accents(clean_line(line).casefold()))
     return " ".join(re.sub(r"[^\w\s]", "", text).split())
 
 

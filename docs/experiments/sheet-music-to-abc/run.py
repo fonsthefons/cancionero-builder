@@ -130,6 +130,7 @@ def answer_abc(answer: str) -> str:
     return m.group(1) if m else answer
 
 
+# Not toolbox.text.normalize.slug: takes the name part of a model id ("vendor/name:free"), not text.
 def slug(model: str) -> str:
     return model.split("/")[1].replace(":free", "")
 

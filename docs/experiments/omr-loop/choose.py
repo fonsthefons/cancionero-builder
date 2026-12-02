@@ -42,6 +42,7 @@ MARGIN_PX = 90
 DOWN = set()  # models that failed in this run
 
 
+# Not toolbox.text.normalize.slug: takes the name part of a model id ("vendor/name:free"), not text.
 def slug(model: str) -> str:
     return model.split("/")[1].replace(":free", "")
 

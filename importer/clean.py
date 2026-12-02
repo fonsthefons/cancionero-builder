@@ -99,6 +99,7 @@ def expand_tabs(text):
     return out
 
 
+# Not toolbox.text.normalize: fixes line ends and invisible characters, keeps the text as written.
 def normalize_chars(text):
     text = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
     return INVISIBLE_RE.sub("", text.translate(CHAR_FIXES))
