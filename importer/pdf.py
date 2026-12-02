@@ -1,6 +1,6 @@
 """Read the songs of a PDF songbook (one with real text, not a scan).
 
-Works from each character's position on the page (pdfplumber), so it handles
+Works from each character's position on the page (toolbox.pdf.reader, PyMuPDF), so it handles
 proportional fonts and two-column pages:
 
 1. Lines: characters grouped into lines, page by page; pages with two text
@@ -28,10 +28,14 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
+import pymupdf
+
+from toolbox.pdf import reader
+from toolbox.pdf.reader import WORD_GAP
+
 from .chords import could_be_chord, is_filler
 from .clean import clean_song, detect_chord_line
 
-COLUMN_GAP = 10  # pt: an empty vertical strip at least this wide splits a page into 2 columns
 VERSE_GAP = 1.6  # a gap between lines bigger than this many line heights starts a new verse
 MAX_JOINED = 60  # joined lines longer than this are left as the PDF broke them
 NUMBERED_RE = re.compile(r"\s*(\d{1,4})\s*[.)\-–]\s*(\S.*)")
@@ -96,102 +100,28 @@ class PdfSong:
 
 # ---------- 1. lines ----------
 
-def is_bold(fontname):
-    return bool(re.search(r"bold|black|heavy|semibold|demi", fontname, re.I))
-
-
-def column_split(rows, width):
-    """(x where the page splits into two columns, number of header rows), or None.
-    The first rows (a title, its byline) may run across both columns."""
-    for header in range(4):
-        split = column_gap([ch for row in rows[header:] for ch in row], width)
-        if split is not None:
-            return split, header
-    return None
-
-
-def column_gap(chars, width):
-    """x of an empty strip between two columns, or None."""
-    covered = [0] * (int(width) + 2)
-    for ch in chars:
-        for x in range(max(0, int(ch["x0"])), min(len(covered), int(ch["x1"]) + 1)):
-            covered[x] += 1
-    best, start = None, None
-    low, high = int(width * 0.25), int(width * 0.75)
-    for x in range(low, high + 1):
-        if covered[x] == 0 and start is None:
-            start = x
-        elif covered[x] and start is not None:
-            if x - start >= COLUMN_GAP and (best is None or x - start > best[1] - best[0]):
-                best = (start, x)
-            start = None
-    if best is None:
-        return None
-    middle = (best[0] + best[1]) / 2
-    left_rows = {round(ch["bottom"]) for ch in chars if ch["x1"] < middle}
-    right_rows = {round(ch["bottom"]) for ch in chars if ch["x0"] > middle}
-    if min(len(left_rows), len(right_rows)) < 3:
-        return None  # a word or two on one side (a page number, a margin note): one column
-    return middle
-
-
-def rows_of(chars):
-    """Characters -> rows (same baseline), each sorted left to right."""
-    rows = []
-    for ch in sorted(chars, key=lambda c: (round(c["bottom"]), c["x0"])):
-        for row in rows:
-            if abs(row[0]["bottom"] - ch["bottom"]) < 0.3 * ch["size"]:
-                row.append(ch)
-                break
-        else:
-            rows.append([ch])
-    return [sorted(row, key=lambda c: c["x0"]) for row in sorted(rows, key=lambda r: r[0]["bottom"])]
-
-
-def row_line(row, page_no, column):
-    chars, prev, space = [], None, False
-    for ch in row:
-        if ch["text"].isspace() or not ch["text"]:
-            space = True
-            continue
-        if prev is not None and (space or ch["x0"] - prev["x1"] > ch["size"] * 0.15):
-            chars.append((" ", prev["x1"], ch["x0"]))
-        space = False
-        chars.append((ch["text"], ch["x0"], ch["x1"]))
-        prev = ch
-    if not chars:
-        return None
-    visible = [ch for ch in row if ch["text"].strip()]
-    sizes = Counter(round(ch["size"], 1) for ch in visible)
-    bold = sum(1 for ch in visible if is_bold(ch["fontname"])) > len(visible) / 2
-    return PdfLine(page_no, column, min(c["top"] for c in visible), max(c["bottom"] for c in visible),
-                   sizes.most_common(1)[0][0], bold, chars)
-
-
 def page_lines(page, page_no):
-    chars = [c for c in page.chars if c["text"].strip()]
-    if not chars:
-        return []
-    rows = rows_of(chars)
-    found = column_split(rows, page.width)
-    if found is None:
-        columns = [chars]
-    else:
-        split, header = found
-        rest = [c for row in rows[header:] for c in row]
-        columns = [[c for row in rows[:header] for c in row] + [c for c in rest if c["x1"] <= split],
-                   [c for c in rest if c["x1"] > split]]
-    lines = []
-    for column, column_chars in enumerate(columns):
-        if not column_chars:
-            continue
-        found = [line for line in (row_line(row, page_no, column) for row in rows_of(column_chars)) if line]
-        left = min(line.x0 for line in found)
-        for line in found:
+    found = [PdfLine(page_no, line.column, line.bbox[1], line.bbox[3], line.size, line.bold, pdf_chars(line))
+             for line in reader.page_lines(page, columns=True, bold="majority")]
+    columns = {line.column for line in found}
+    for column in columns:
+        on = [line for line in found if line.column == column]
+        left = min(line.x0 for line in on)
+        for line in on:
             line.left = left
-            line.layout = (len(columns), column)
-        lines.extend(found)
-    return lines
+            line.layout = (2 if 1 in columns else 1, column)  # an empty right column still counts
+    return found
+
+
+def pdf_chars(line):
+    """[(char, x0, x1)] of a reader line, with a space at each word gap."""
+    chars, prev = [], None
+    for ch in line.chars:
+        if prev is not None and ch.bbox[0] - prev.bbox[2] > ch.size * WORD_GAP:
+            chars.append((" ", prev.bbox[2], ch.bbox[0]))
+        chars.append((ch.c, ch.bbox[0], ch.bbox[2]))
+        prev = ch
+    return chars
 
 
 def set_right_edges(lines):
@@ -211,13 +141,11 @@ def set_right_edges(lines):
 
 
 def read_lines(path):
-    import pdfplumber  # only needed here; installed with the builder's requirements
-
     lines, heights = [], {}
-    with pdfplumber.open(path) as pdf:
-        for page_no, page in enumerate(pdf.pages, start=1):
+    with pymupdf.open(path) as pdf:
+        for page_no, page in enumerate(pdf, start=1):
             lines.extend(page_lines(page, page_no))
-            heights[page_no] = page.height
+            heights[page_no] = page.rect.height
     lines = drop_page_furniture(lines, heights)
     lines = drop_contents_pages(lines)
     set_right_edges(lines)
