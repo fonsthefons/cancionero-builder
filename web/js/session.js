@@ -93,6 +93,14 @@ onAction("session-toggle", (button, song) => {
 onAction("session-clear", () => {
     if (confirm("Clear the whole session?")) setSession([]);
 });
+onAction("session-load", (button, _song, event) => {
+    event.preventDefault();
+    const ids = [...new Set((button.dataset.songs || "").split(","))]
+        .filter((id) => document.getElementById(id)?.classList.contains("song"));
+    setSession(ids);
+    document.getElementById("session").open = true;
+    setDrawerOpen(true);
+});
 
 // Share: a link with ?session=id1,id2 that replaces the opener's session
 // (only the session and the fórmulas of its psalms, id~fórmula; their other

@@ -5,7 +5,7 @@
 
 const actionHandlers = {};
 
-// handler(button, song) — `song` is the enclosing .song element, or null.
+// handler(button, song, event) — `song` is the enclosing .song element, or null.
 function onAction(name, handler) {
     actionHandlers[name] = handler;
 }
@@ -14,7 +14,7 @@ document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-action]");
     if (!button) return;
     const handler = actionHandlers[button.dataset.action];
-    if (handler) handler(button, button.closest(".song"));
+    if (handler) handler(button, button.closest(".song"), event);
 });
 
 // Set the text of every button with this data-action (e.g. global toggles).

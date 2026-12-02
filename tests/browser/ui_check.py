@@ -631,6 +631,35 @@ def session_checks(page, name):
     check("shared link keeps song changes", "transpose" in page.evaluate(f"localStorage.getItem('{KEY}songs')"))
     check("shared link opens the menu and jumps to the first song",
           page.locator("#drawer").is_visible() and page.url.endswith("#" + ids[0]) and "?" not in page.url)
+
+    # Liturgia de las Horas "+ default session" replaces the session and opens the menu without unfolding the hour.
+    if page.locator(".horas-session").count() > 0:
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(350)
+        page.evaluate("""() => {
+            document.getElementById("session").open = false;
+            const btn = document.querySelector(".horas-session");
+            const hour = btn.closest("details");
+            hour.open = false;
+            for (let el = hour.parentElement; el; el = el.parentElement) {
+                if (el.tagName === "DETAILS") el.open = true;
+            }
+            btn.scrollIntoView({block: "center"});
+        }""")
+        btn = page.locator(".horas-session").first
+        expected = btn.get_attribute("data-songs").split(",")
+        btn.click()
+        page.wait_for_timeout(350)
+        hour_open = page.evaluate("document.querySelector('.horas-session').closest('details').open")
+        loaded = page.eval_on_selector_all(".session-list a", "els => els.map(e => e.getAttribute('href').slice(1))")
+        stored = page.evaluate(f"localStorage.getItem('{KEY}session')")
+        check("horas '+ default session' keeps its hour folded", not hour_open)
+        check("horas '+ default session' opens the menu and #session",
+              page.evaluate("document.body.classList.contains('drawer-open') && document.getElementById('session').open"))
+        check("horas '+ default session' replaces the session with data-songs in order",
+              loaded == expected and stored == json.dumps(expected, separators=(",", ":")),
+              f"loaded={loaded} stored={stored} expected={expected}")
+
     page.evaluate("localStorage.clear()")
     page.goto(page.url.split("#")[0])
     page.add_script_tag(path=CHECKS)

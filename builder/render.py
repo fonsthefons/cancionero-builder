@@ -10,7 +10,7 @@ from collections import Counter
 from html import escape
 from pathlib import Path
 
-from .horas import part_list
+from .horas import default_session_songs, part_list
 from .lyrics import is_chord_line, lyrics_columns, lyrics_html
 from .text import slug
 
@@ -45,11 +45,11 @@ def song_list(songs):
     return '<ul class="song-list">\n' + "\n".join(map(song_link, songs)) + "\n</ul>"
 
 
-def collapsible(anchor, heading_tag, title, body, css_class, is_open=True):
+def collapsible(anchor, heading_tag, title, body, css_class, is_open=True, extra=""):
     """A section that can be folded away. Printing always unfolds it (print.js)."""
     return (
         f'<details class="{css_class}" id="{anchor}"{" open" if is_open else ""}>'
-        f"<summary><{heading_tag}>{escape(title)}</{heading_tag}></summary>\n"
+        f"<summary><{heading_tag}>{escape(title)}</{heading_tag}>{extra}</summary>\n"
         f"{body}\n</details>"
     )
 
@@ -58,19 +58,30 @@ def horas_anchor(node):
     return "horas" + (f"-{node.path.replace('/', '-')}" if node.path else "")
 
 
-def horas_html(node, fold_tags=True, fold_subtags=True, level=2):
+def horas_html(node, fold_tags=True, fold_subtags=True, level=2, labels=(), default_session=None):
     """The Liturgia de las Horas tree (only nodes with songs, see horas.fill): a
     folding section per branch; an hour lists "Part: N. Title" in part order."""
+    if default_session is None:
+        default_session = node.default_session
+    extra = ""
     if node.is_hour:
         body = '<ul class="song-list">\n' + "\n".join(
             f'<li><a href="#{song.anchor}">{escape(part.label)}: {escape(song_label(song))}</a></li>'
             for part in node.children for song in part.songs
         ) + "\n</ul>"
+        anchors = default_session_songs(node, labels, default_session)
+        if anchors:
+            extra = (f'<button type="button" class="horas-session" data-action="session-load" '
+                     f'data-songs="{escape(",".join(anchors))}">+ default session</button>')
     else:
-        body = "\n".join(horas_html(child, fold_tags, fold_subtags, level + 1) for child in node.children)
+        body = "\n".join(
+            horas_html(child, fold_tags, fold_subtags, level + 1, labels + (child.label,), default_session)
+            for child in node.children
+        )
     return collapsible(
         horas_anchor(node), f"h{min(level, 6)}", node.label, body,
         "tag-index" if level == 2 else "subtag-index", is_open=not (fold_tags if level == 2 else fold_subtags),
+        extra=extra,
     )
 
 

@@ -4,6 +4,14 @@
 label: Liturgia de las Horas
 lists:   # extra sections: one part of every hour, e.g. Himnos > Laudes > "Lunes I: 5. Alfarero…"
   Himnos: {part: Himno, groups: [Laudes, Vísperas, Completas]}
+default_session:   # "+ default session" button on each hour: parts to load, and pinned songs
+  defaults:
+    Benedictus: benedictus-benedictus
+    Magnificat: magnificat-magnificat
+  hours:
+    Laudes: [Apertura, Himno, Salmo 1, Cántico, Salmo 2, Benedictus]
+    Vísperas: [Apertura, Himno, Salmo 1, Salmo 2, Cántico, Magnificat]
+    Completas: [Apertura, Himno, Salmo, Salmo 1, Salmo 2, Nunc Dimittis, Antífona Mariana]
 parts:   # reusable lists of parts (anchors); not shown themselves
   laudes: &laudes [Apertura, Himno, Salmo 1, Cántico, Salmo 2, Responsorio, Benedictus, Padre Nuestro]
   visperas: &visperas [Apertura, Himno, Salmo 1, Salmo 2, Cántico, Responsorio, Magnificat, Padre Nuestro]

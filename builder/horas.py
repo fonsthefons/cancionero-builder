@@ -39,6 +39,7 @@ class Node:
     is_part: bool = False
     songs: list = field(default_factory=list)  # parts only, filled by fill()
     lists: dict = field(default_factory=dict)  # root only: horas.yaml `lists:`
+    default_session: dict = field(default_factory=dict)  # root only: horas.yaml `default_session:`
 
     @property
     def is_hour(self):
@@ -71,6 +72,25 @@ def node(label, value, parent_path):
     raise SongError(f'horas.yaml: "{label}" must be a mapping (a branch) or a list of parts')
 
 
+def parse_default_session(raw, path):
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or set(raw) - {"defaults", "hours"}:
+        raise SongError(f"{path}: `default_session:` may only have `defaults:` and `hours:` mappings")
+    defaults = raw.get("defaults")
+    hours = raw.get("hours")
+    if defaults is not None and (
+            not isinstance(defaults, dict) or not all(isinstance(k, str) and k and isinstance(v, str) and v
+                                                      for k, v in defaults.items())):
+        raise SongError(f"{path}: `default_session.defaults:` must be a `{{Part: song_id}}` mapping")
+    if hours is not None and (
+            not isinstance(hours, dict) or not all(
+                isinstance(k, str) and k and isinstance(v, list) and all(isinstance(p, str) and p for p in v)
+                for k, v in hours.items())):
+        raise SongError(f"{path}: `default_session.hours:` must be a `{{Group: [Part, ...]}}` mapping")
+    return {"defaults": dict(defaults or {}), "hours": {k: list(v) for k, v in (hours or {}).items()}}
+
+
 def load_horas(path):
     """The tree in horas.yaml (the root Node), or None when the book has none."""
     path = Path(path)
@@ -86,9 +106,11 @@ def load_horas(path):
     if not isinstance(lists, dict) or not all(
             isinstance(v, dict) and v.get("part") and isinstance(v.get("groups"), list) for v in lists.values()):
         raise SongError(f"{path}: `lists:` must be like `Himnos: {{part: Himno, groups: [Laudes, Vísperas]}}`")
+    default_session = parse_default_session(raw.get("default_session"), path)
     return Node(str(raw.get("label") or DEFAULT_LABEL), "", [node(k, v, "") for k, v in raw["tree"].items()],
                 lists={str(k): {"part": str(v["part"]), "groups": [str(g) for g in v["groups"]]}
-                       for k, v in lists.items()})
+                       for k, v in lists.items()},
+                default_session=default_session)
 
 
 WEEK = re.compile(r"semana\s+(\S+)", re.I)
@@ -122,6 +144,27 @@ def part_list(tree, part, groups):
 
     walk(tree, [])
     return [(g, items) for g, items in found.items() if items]
+
+
+def default_session_songs(hour, labels, config):
+    """Song anchors for an hour's `+ default session` button, or [] when unmatched/empty."""
+    hours = (config or {}).get("hours") or {}
+    group = next((g for g in hours if any(g.casefold() in l.casefold() for l in labels)), None)
+    if not group:
+        return []
+    by_part = {slug(part.label): part for part in hour.children if part.songs}
+    defaults = {slug(k): v for k, v in (config.get("defaults") or {}).items()}
+    anchors = []
+    for part_name in hours[group]:
+        key = slug(part_name)
+        part = by_part.get(key)
+        if not part:
+            continue
+        pinned = defaults.get(key)
+        song = next((s for s in part.songs if s.id == pinned), part.songs[0])
+        if song.anchor not in anchors:
+            anchors.append(song.anchor)
+    return anchors
 
 
 def fill(tree, songs):
