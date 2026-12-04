@@ -41,6 +41,18 @@ def find_books():
     return sorted(p for p in BOOKS_DIR.iterdir() if (p / "book.yaml").is_file())
 
 
+class _BookNames:
+    """The book argument's choices for the task page: the books found now. Any name or path is accepted."""
+    def __iter__(self):
+        return (p.name for p in find_books())
+
+    def __contains__(self, name):
+        return True
+
+
+BOOK = {"choices": _BookNames(), "metavar": "book"}
+
+
 def open_book(name):
     path = Path(name).expanduser()
     if not (path.is_absolute() or "/" in name or name.startswith(".")):
@@ -420,16 +432,16 @@ def build_parser():
     c.set_defaults(run=cmd_new)
 
     c = sub.add_parser("add", help="add songs, asking as it goes")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("--offline", action="store_true", help="don't look up Spotify/YouTube links")
     c.set_defaults(run=cmd_add)
 
     c = sub.add_parser("edit", help="add and change songs in the browser (Ctrl+C stops it)")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.set_defaults(run=cmd_edit)
 
     c = sub.add_parser("add-list", help="add a list of songs without questions")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("list", type=Path, help="one song per line (Title - Artist), or Ultimate Guitar's saved list")
     c.add_argument("--section", help="only read this section of the list (e.g. Want)")
     c.add_argument("--report", type=Path, help="add the results to this file (e.g. Checked.txt)")
@@ -438,7 +450,7 @@ def build_parser():
     c.set_defaults(run=cmd_add_list)
 
     c = sub.add_parser("add-pdf", help="add the songs of a PDF songbook")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("pdf", type=Path)
     c.add_argument("--all", action="store_true", help="every song, no questions")
     c.add_argument("--author", help="author of the songs (default: as written in the PDF)")
@@ -448,23 +460,23 @@ def build_parser():
     c.set_defaults(run=cmd_add_pdf)
 
     c = sub.add_parser("links", help="find Spotify/YouTube links for songs without one")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("--ask", action="store_true", help="choose the link for each song")
     c.add_argument("--limit", type=int)
     c.add_argument("--no-build", action="store_true")
     c.set_defaults(run=cmd_links)
 
     c = sub.add_parser("tags", help="list the book's tags and how many songs each has")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("--write", action="store_true", help="write every tag (also those only in songs) to tags.yaml")
     c.set_defaults(run=cmd_tags)
 
     c = sub.add_parser("build", help="rebuild a book's index.html")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.set_defaults(run=cmd_build)
 
     c = sub.add_parser("publish", help="rebuild, commit and push a book")
-    c.add_argument("book")
+    c.add_argument("book", **BOOK)
     c.add_argument("-m", "--message", help="commit message (default: the songs added/changed)")
     c.add_argument("--dry-run", action="store_true", help="only show the git commands")
     c.set_defaults(run=cmd_publish)
