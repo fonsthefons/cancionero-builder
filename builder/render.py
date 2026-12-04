@@ -379,6 +379,7 @@ def render_book(book, songs, groups, web_dir, horas=None):
         scripts.insert(0, web / "vendor" / "abcjs-basic-min.js")
     controls = read("song-controls.html").strip()
     pills = tag_pills(groups) if book.tag_pills else {}
+    listed = [group for group in groups if group.tag.menu]  # tags.yaml `menu: false` stays off the menu
     return fill_template(
         read("template.html"),
         {
@@ -394,10 +395,10 @@ def render_book(book, songs, groups, web_dir, horas=None):
             "scripts": "\n".join(
                 f"<script>\n{p.read_text(encoding='utf-8')}</script>" for p in scripts
             ),
-            "nav": nav_html(groups, horas),
+            "nav": nav_html(listed, horas),
             "tag_index": (horas_html(horas, book.fold_tags, book.fold_subtags) + "\n" if horas else "")
             + (horas_lists_html(horas, book.fold_tags, book.fold_subtags) + "\n" if horas_lists(horas) else "")
-            + tag_index_html(groups, book.fold_tags, book.fold_subtags),
+            + tag_index_html(listed, book.fold_tags, book.fold_subtags),
             "all_songs": collapsible("all-songs", "h2", "All Songs", song_list(songs), "tag-index",
                                      is_open=not book.fold_all_songs),
             "songs": "\n".join(song_html(song, controls, id(song) in psalms, pills) for song in songs),
