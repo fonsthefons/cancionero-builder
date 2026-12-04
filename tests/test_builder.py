@@ -292,6 +292,17 @@ def test_psalm_formulas(tmp_path):
     assert html.count('data-action="formula-pick"') == 2  # the psalm and "Sin acordes"
 
 
+def test_tag_menu_false(tmp_path):
+    songs = {"a": SONG.format(title="Uno", extra="song_tags:\n  oculto: []\n  visible: []\n")}
+    book = write_book(tmp_path / "b", songs=songs)
+    (tmp_path / "b" / "tags.yaml").write_text(
+        "oculto:\n  label: Oculto\n  menu: false\nvisible:\n  label: Visible\n", encoding="utf-8")
+    build_book(book)
+    html = (tmp_path / "b" / "index.html").read_text(encoding="utf-8")
+    assert 'href="#tag-visible"' in html and 'id="tag-visible"' in html
+    assert "tag-oculto" not in html and 'class="k0">Oculto</i>' in html  # off the menu, pill kept
+
+
 def test_settings_yaml_round_trip(tmp_path):
     settings = {"title": "Cancionero: Misa", "sites": ["ultimate_guitar"], "language_tags": True}
     (tmp_path / "book.yaml").write_text(settings_yaml(settings), encoding="utf-8")

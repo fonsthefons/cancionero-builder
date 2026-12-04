@@ -12,6 +12,7 @@ tags.yaml (optional) gives labels and order:
         <subtag_id>: Text shown in the book
       pill: III           # optional: the song's tag pill text ("" hides it; default: the label);
                           # a subtag takes it as  <subtag_id>: {label: Tercer ciclo, pill: III}
+      menu: false         # optional: not listed in the menu or contents (songs keep the tag)
 
 Tags in tags.yaml come first, in its order; tags found only in songs follow,
 alphabetically, labelled as the song wrote them ('primer_ciclo' -> 'Primer ciclo').
@@ -39,6 +40,7 @@ class Tag:
     # pill text set in tags.yaml (`pill:`), by subtag id (None: the tag itself);
     # "" hides the pill, missing means the label
     pills: dict = field(default_factory=dict)
+    menu: bool = True  # tags.yaml `menu: false`: left out of the menu and contents
 
     @property
     def is_flat(self):
@@ -89,7 +91,8 @@ class Taxonomy:
                     v = v.get("label") or humanize(str(k))
                 subtags[str(k)] = str(v)
             tags.append(Tag(id=str(tag_id), label=str(spec.get("label") or humanize(str(tag_id))),
-                            subtags=subtags, subtags_in_file=set(subtags), pills=pills))
+                            subtags=subtags, subtags_in_file=set(subtags), pills=pills,
+                            menu=spec.get("menu", True) is not False))
         return cls(tags, strict=strict)
 
     def resolve(self, written):
