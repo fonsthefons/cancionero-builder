@@ -19,8 +19,17 @@ page (Cloudflare Worker assets) -> Worker `/api/*` -> GitHub commit to the book 
 6. Cloudflare dashboard > Zero Trust > Access > Applications > add a self-hosted application for that workers.dev host. Policy: Allow, Include "Emails" = your email.
 7. Copy the team name (`<team>.cloudflareaccess.com`) into `ACCESS_TEAM` and the application's AUD tag into `ACCESS_AUD` in `cloud/wrangler.toml`, then deploy again.
 
+## Deploying
+
+Merging a change under `cloud/` into main deploys the Worker (`.github/workflows/deploy-editor.yml`: tests, then
+`wrangler deploy`). It needs two secrets in cancionero-builder (Settings > Secrets and variables > Actions):
+- `CLOUDFLARE_API_TOKEN`: Cloudflare > My Profile > API Tokens > Create Token > template "Edit Cloudflare Workers".
+- `CLOUDFLARE_ACCOUNT_ID`: Workers & Pages overview, right column "Account ID".
+
+By hand, if ever needed: step 5's command. Re-run the last deploy: Actions > Deploy online editor > Run workflow.
+
 ## Adding a book
 
-1. Add its repo name to `BOOKS` (comma-separated) in `cloud/wrangler.toml`, deploy again.
+1. Add its repo name to `BOOKS` (comma-separated) in `cloud/wrangler.toml` and merge (this deploys).
 2. Copy `templates/github/build.yml` to `.github/workflows/build.yml` in the book repo and push it.
 3. Add the repo to the GitHub token's repositories.

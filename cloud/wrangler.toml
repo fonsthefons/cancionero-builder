@@ -10,7 +10,7 @@ directory = "public"
 binding = "ASSETS"
 
 [vars]
-BOOKS = "cancionero-organo"   # comma-separated book repos the editor may change
+BOOKS = "cancionero,cancionero-hakuna,cancionero-pagano,cancionero-liturgia,cancionero-organo"   # comma-separated book repos the editor may change
 OWNER = "fonsthefons"
 ACCESS_TEAM = "steep-king-897d"           # <team>.cloudflareaccess.com; empty: every /api call answers 403
 ACCESS_AUD = "7bfcce75a58e77ecaf461627b2145d9996411692e916e4a8904885532e8dc824"            # the Access application's AUD tag
