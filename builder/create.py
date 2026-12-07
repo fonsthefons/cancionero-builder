@@ -19,6 +19,7 @@ from .text import humanize, slug
 
 BUILDER_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = BUILDER_ROOT / "templates"  # book templates: files copied into a new book
+WORKFLOW = BUILDER_ROOT / "templates" / "github" / "build.yml"  # CI build, written into every new book
 NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,99}")
 GITIGNORE = """.DS_Store
 # written when importing a PDF: songs to check by hand
@@ -173,6 +174,8 @@ def make_files(root, name, settings, tags, copy_tags_from, template, log):
     if template:  # last, so the template's tags.yaml wins
         shutil.copytree(TEMPLATES_DIR / template, root, dirs_exist_ok=True)
     (root / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    (root / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+    shutil.copy(WORKFLOW, root / ".github" / "workflows" / "build.yml")
     (root / "README.md").write_text(readme(dict(settings, _name=name), settings.get("url")), encoding="utf-8")
 
     book = load_book(root)
@@ -204,16 +207,51 @@ def commit_message(added, changed, removed):
     return "; ".join(parts) or "Update the book"
 
 
+GENERATED = ("index.html", "sw.js", "manifest.webmanifest")  # rewritten by every build (book.py)
+
+
+def sync_book(book, log=print):
+    """Pull what the phone editor and the Action committed, keeping local song edits.
+    No remote: nothing to do. Raises CreateError when the pull fails (conflict, offline)."""
+    root = book.root
+    if not (root / ".git").exists() or not run(["git", "remote"], cwd=root, capture=True):
+        return
+    # the build rewrites these anyway: dropping their local changes means they never conflict
+    generated = run(["git", "ls-files", "--", *GENERATED], cwd=root, capture=True).split()
+    if generated:
+        run(["git", "checkout", "--", *generated], cwd=root)
+    before = run(["git", "rev-parse", "HEAD"], cwd=root, capture=True)
+    try:
+        run(["git", "pull", "--rebase", "--autostash", "-q"], cwd=root)
+        error = None
+    except CreateError as e:
+        error = str(e)
+    conflicts = run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=root, capture=True).split()
+    if conflicts:
+        raise CreateError(
+            f"the same lines were changed here and on GitHub in: {', '.join(conflicts)}.\n"
+            f"Your edits are kept in those files, between <<<<<<< and >>>>>>> marks (and in `git stash list`).\n"
+            f"Fix: in {root}, keep the right lines and delete the marks, then `git add` the files, "
+            f"`git stash drop`, and publish again.")
+    if error:
+        raise CreateError(f"couldn't get the latest version from GitHub (offline?). Your local edits are kept.\n"
+                          f"{error}")
+    if run(["git", "rev-parse", "HEAD"], cwd=root, capture=True) != before:
+        log("Got the latest changes from GitHub.")
+
+
 def publish_book(book, message=None, dry_run=False, log=print):
-    """Rebuild, commit everything and push. Returns False when there was nothing to publish."""
-    log(build_book(book).report(book))
+    """Pull, rebuild, commit everything and push. Returns False when there was nothing to publish."""
     if not (book.root / ".git").exists():
         raise CreateError(f"{book.root} is not a git repo")
+    if not dry_run:
+        sync_book(book, log)
+    log(build_book(book).report(book))
     status = run(["git", "status", "--porcelain"], cwd=book.root, capture=True)
     if not status:
         log("Nothing to publish: no changes since the last commit.")
         return False
-    message = message or commit_message(*changed_songs(book.root))
+    message = (message or commit_message(*changed_songs(book.root))) + " [skip ci]"
     run(["git", "add", "-A"], cwd=book.root, dry_run=dry_run, log=log)
     run(["git", "commit", "-q", "-m", message], cwd=book.root, dry_run=dry_run, log=log)
     remote = run(["git", "remote"], cwd=book.root, capture=True)

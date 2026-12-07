@@ -1,0 +1,76 @@
+[
+  {
+    "case": "default author",
+    "book": {
+      "default_author": "Kiko Argüello",
+      "record_added": true
+    },
+    "fields": {
+      "title": "Resucitó",
+      "autor": "Kiko Argüello",
+      "capo": "",
+      "tags": {},
+      "body": "\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n\n\n"
+    },
+    "today": "2026-12-07",
+    "name": "resucito",
+    "text": "---\ntitle: Resucitó\nadded: \"2026-12-07\"\n---\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n"
+  },
+  {
+    "case": "other author with capo",
+    "book": {
+      "default_author": "Kiko Argüello"
+    },
+    "fields": {
+      "title": "Hosanna",
+      "autor": "Hakuna Group Music",
+      "capo": "2",
+      "tags": {},
+      "body": "\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n\n\n"
+    },
+    "today": "2026-12-07",
+    "name": "hosanna_hakuna_group_music",
+    "text": "---\ntitle: Hosanna\nautor: Hakuna Group Music\ncapo: \"2\"\n---\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n"
+  },
+  {
+    "case": "tags with subtags",
+    "book": {},
+    "fields": {
+      "title": "Pescador de hombres",
+      "autor": "",
+      "capo": "",
+      "tags": {
+        "misa": [
+          "entrada",
+          "comunion"
+        ],
+        "adviento": [],
+        "jesus": [
+          "vida"
+        ]
+      },
+      "body": "\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n\n\n"
+    },
+    "today": "2026-12-07",
+    "name": "pescador_de_hombres_popular",
+    "text": "---\ntitle: Pescador de hombres\nsong_tags:\n  misa:\n    - entrada\n    - comunion\n  adviento: []\n  jesus:\n    - vida\n---\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n"
+  },
+  {
+    "case": "accents in title",
+    "book": {
+      "record_added": true
+    },
+    "fields": {
+      "title": "¿Quién es Éste? Canción: María",
+      "autor": "Ñandú O'Brien",
+      "capo": "1",
+      "tags": {
+        "maria": []
+      },
+      "body": "\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n\n\n"
+    },
+    "today": "2026-12-07",
+    "name": "quien_es_este_cancion_maria_nandu_obrien",
+    "text": "---\ntitle: \"¿Quién es Éste? Canción: María\"\nautor: Ñandú O'Brien\ncapo: \"1\"\nadded: \"2026-12-07\"\nsong_tags:\n  maria: []\n---\n\n[G]Hola  [D]amigo   \n  la la  \n\nOtra   estrofa \n"
+  }
+]

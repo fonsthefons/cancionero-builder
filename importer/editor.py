@@ -20,7 +20,7 @@ import yaml
 from toolbox.panel.http import serve as serve_http
 
 from builder.build import build_book, load_book_songs
-from builder.create import CreateError, publish_book
+from builder.create import CreateError, publish_book, sync_book
 from builder.lyrics import LONG_LINE, LABEL_RE, BOLD_MARK, clean_line, is_chord_line, is_tablature
 from builder.songs import SongError, load_song, parse_semitono
 from builder.tags import Taxonomy
@@ -338,6 +338,10 @@ def make_server(book):
 
 def serve(book):
     """Open the editor in the browser and serve it until Ctrl+C."""
+    try:
+        sync_book(book)
+    except CreateError as e:  # still edit; publish stops until it's fixed
+        print(f"Warning: {e}")
     server = make_server(book)
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"The song editor of {book.title} is open in your browser: {url}\nPress Ctrl+C here to stop it.")

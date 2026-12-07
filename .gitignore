@@ -9,3 +9,5 @@ scratch/
 # Added by code-review-graph
 .code-review-graph/
 organo
+cloud/node_modules/
+cloud/.wrangler/

@@ -1,5 +1,195 @@
 # Progress
 
+## Plan: online-editor (2026-12-07)
+Goal: Add or edit a song from a phone or another laptop (Mac off) and have the book's site rebuild and publish
+itself. Out of scope: import features (fetch/search/paste cleaning/links), melody/tab/semitono editing, deleting
+songs, a rendered preview, rolling the Action out to books other than cancionero-organo (a file copy once the
+trial works), a custom domain.
+Branch: feature/online-editor
+Decisions (user, 2026-12-07): Mac stays off → Cloudflare for login + editing, GitHub Action for the build; save is
+the publish (no separate button); phone page has fields (title, author, capo) + tag picker from tags.yaml + the
+chord/lyric box, other header keys kept; chords stay aligned by spaces (monospace, no wrap, no autocorrect);
+Mac publish commits carry `[skip ci]` so the Action doesn't rebuild what the Mac already built; slug copied
+back into builder/text.py (toolbox is private, the Action can't install it); trial on cancionero-organo (only
+the user uses it).
+Defaults (mine): one Cloudflare Worker with static assets in `cloud/` (no separate Pages project) on
+*.workers.dev behind Cloudflare Access (email login); the Worker holds a fine-grained GitHub token (contents
+read/write on the book repos) as a secret and also verifies the Access JWT itself; the Action checks out
+cancionero-builder main (public) and needs only pyyaml; the Mac's publish/editor pull first so phone edits
+and Action commits don't cause push rejections.
+
+- [x] S1 Build without toolbox + `[skip ci]` on Mac publishes
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: low
+  after: -
+  context: builder/text.py; builder/create.py:198-230 (commit_message, publish_book); requirements.txt;
+    tests/test_builder.py (publish tests, if any)
+  do: builder/text.py:5 imports slug from toolbox.text.normalize. Replace it with a local copy (from
+    toolbox/toolbox/text/normalize.py:9-32): strip_accents(text) = NFD, drop category "Mn"; slug(text) =
+    strip_accents(str(text).casefold().replace("'", "").replace("’", "")), then re.sub(r"[^a-z0-9]+", "_", …)
+    .strip("_"). Grep builder/ and cancionero.py's `build` path for any other toolbox import; none may remain
+    on the build path (importer/ may keep toolbox). publish_book: the commit message (given or from
+    commit_message) gets " [skip ci]" appended. Add a test that the build modules import with toolbox absent
+    (e.g. sys.modules["toolbox"] = None in a subprocess) and one for the skip-ci suffix.
+  done: `.venv/bin/python -m pytest -q` passes
+  return: <= 10 lines: files changed, test result, any other toolbox import found
+
+- [x] S2 Mac publish and editor pull before they build
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S1
+  context: builder/create.py:183-230; importer/editor.py serve()/make_server (start of the editor);
+    tests/test_builder.py publish tests
+  do: The phone editor and the Action now commit to the book repos, so the Mac copy can be behind. Before
+    building, publish_book (when a git remote exists) runs `git pull --rebase --autostash -q`. Generated files
+    (index.html, sw.js, manifest.webmanifest: book.py:12) are rebuilt anyway, so discard their local changes
+    first (`git checkout -- <those that exist>`), so they can never conflict. If the pull fails (a real
+    conflict, e.g. the same song edited on both sides, or offline), stop with a CreateError that says which
+    files and how to fix it (keep the user's local song edits; never reset or drop them). The editor runs
+    the same pull once when it starts (shared helper `sync_book(book, log)` in create.py), and only warns if
+    it fails. Tests with a bare repo in scratch/ as the remote: remote ahead + local song edit → both kept;
+    same song edited both sides → CreateError and the local edit is still in the file; no remote → no pull.
+  done: `.venv/bin/python -m pytest -q` passes
+  return: <= 10 lines: files changed, test result, how a conflict is reported
+
+- [x] S3 GitHub Action workflow for books
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: medium
+  after: S1
+  context: builder/create.py:113-180 (create_book, files written into a new book); cancionero.py `build`
+    command (how a book is found: by name or path); templates/ (listing); ARCHITECTURE.md
+  do: Add templates/github/build.yml, written to `.github/workflows/build.yml` by create_book for new books.
+    The workflow: on push to main with paths songs/**, tags.yaml, book.yaml, horas.yaml, author_aliases.yaml,
+    plus workflow_dispatch; `permissions: contents: write`; `concurrency: {group: build, cancel-in-progress:
+    false}`; checkout the book into book/ and fonsthefons/cancionero-builder (public, main) into builder/;
+    setup-python 3.12; `pip install pyyaml`; run the build on book/ (make `cancionero.py build` accept a path
+    if it only takes names, with a test). Then if `git status --porcelain` shows changes (index.html, sw.js,
+    and songs whose `key:` the build added): commit as github-actions[bot] with "Build [skip ci]",
+    `git pull --rebase`, push. A failing build fails the job (GitHub emails the owner) and leaves the site as
+    it was. Add a test that create_book writes the workflow. ARCHITECTURE.md: add the template to the Build line.
+  done: `.venv/bin/python -m pytest -q` passes; the YAML parses
+    (`.venv/bin/python scratch/check_yaml.py templates/github/build.yml`, a 3-line script)
+  return: <= 10 lines: files changed, test result, how the build command takes a path
+
+- [x] S4 Cloudflare Worker + phone editor page
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S1
+  context: importer/songfile.py:20-120 (song_name, free_path, song_file, update_song); builder/songs.py
+    (frontmatter fields, how tags are read); builder/tags.py (tags.yaml format, choices); builder/book.py:40-90
+    (default_author, record_added, strict_tags); web/editor/editor.css (look, to reuse)
+  do: New folder cloud/: package.json (wrangler, js-yaml; installed locally, `npm install` in cloud/, never
+    global), wrangler.toml (Worker + static assets in cloud/public, vars BOOKS="cancionero-organo",
+    OWNER="fonsthefons", ACCESS_TEAM, ACCESS_AUD; secret GITHUB_TOKEN), src/worker.js, src/song.js (pure
+    functions), public/index.html + editor.js + editor.css, test/*.test.js (`node --test`).
+    API: GET /api/books; GET /api/book?b= → title, default_author, strict_tags, record_added, tag choices
+    from tags.yaml, song list (id, title, autor), via the GitHub contents/trees API; GET /api/song?b=&id=
+    → fields + body + file sha; POST /api/save {b, id?, sha?, title, autor, capo, tags, body} → one commit
+    through the contents API (sha given → a 409 "changed elsewhere, reload" if it moved; never overwrite
+    silently). Message "Add <title>" / "Update <title>" (no [skip ci]: the Action must run).
+    Security, never cut: every /api call checks the Cf-Access-Jwt-Assertion JWT (RS256 against
+    https://<ACCESS_TEAM>.cloudflareaccess.com/cdn-cgi/access/certs, aud = ACCESS_AUD, exp) and answers 403
+    without it; book must be in BOOKS; paths only `songs/<[a-z0-9_]+>.md`; the token never reaches the page.
+    song.js ports song_name/free_path (new file name; free_path checks existing names from the tree) and
+    the slug from S1. For an edit: parse the frontmatter with js-yaml, change only title/autor/capo/tags,
+    keep every other key and the body as typed. For a new song: write the header like song_file (same key
+    order and quoting; `added` today when record_added). Body: normalize CRLF to LF only; keep every space,
+    including trailing ones.
+    Page: book picker → song search list → form; "New song". The chord/lyric textarea: monospace,
+    wrap="off", white-space: pre, horizontal scroll, autocorrect/autocapitalize="off", spellcheck=false.
+    Tag picker from tag choices (strict_tags: only listed tags). After a save: "Saved: the site updates in
+    about 2 minutes" with a link to the Action runs. Usable on a 375 px wide screen.
+    Tests: fixtures made by a scratch script that runs Python song_file/song_name for 4 cases (default
+    author, other author with capo, tags with subtags, accents in title); song.js must give the same text.
+    Plus: bad path rejected, book outside BOOKS rejected, request without JWT → 403. ARCHITECTURE.md: add a
+    line "Online editor `cloud/`: …".
+  done: `npm --prefix /Users/fons/Documents/programs/cancionero-builder/cloud test` passes;
+    `npx --prefix … wrangler deploy --dry-run` bundles without errors
+  return: <= 10 lines: files changed, test result, any song_file behaviour not ported
+
+- [ ] S5 Setup guide (user steps)
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: low
+  after: S3,S4
+  context: cloud/wrangler.toml; templates/github/build.yml; README.md (where docs are linked)
+  do: docs/online-editor.md: how it works (page → Worker → GitHub commit → Action → Pages; Mac commits skip
+    the Action), and the one-time steps only the user can do: Cloudflare account; `npx wrangler login`
+    (interactive: `! npx --prefix …/cloud wrangler login`); a fine-grained GitHub token (repos: the books,
+    Contents read/write, expiry) → `wrangler secret put GITHUB_TOKEN`; deploy; Zero Trust → Access →
+    application for the workers.dev host, policy "emails: <user's email>", copy team name + AUD into
+    wrangler.toml; adding a book = add it to BOOKS + copy .github/workflows/build.yml into it. Link it from
+    README.md. Note in help.sh how to deploy.
+  done: the file exists and README links it
+  return: <= 5 lines
+
+- [ ] S6 Trial on cancionero-organo (Action only)
+  repo: /Users/fons/Documents/programs/hymn_books/cancionero-organo
+  run: inline
+  after: S2,S3
+  context: none
+  do: The user allowed writing to cancionero-organo and its GitHub repo for this trial. Merge S1–S3 first
+    (the Action checks out builder main). Copy templates/github/build.yml to
+    .github/workflows/build.yml, commit, push (via `cancionero.py publish cancionero-organo`, which now adds
+    [skip ci], so no run). Then simulate a phone save: change one song's line with `gh api -X PUT
+    repos/fonsthefons/cancionero-organo/contents/songs/<file>` (content base64 from a scratch file, sha
+    from GET). Check: the run succeeds (`gh run list -R fonsthefons/cancionero-organo`), a "Build [skip ci]"
+    commit follows with index.html, Pages redeploys (`gh api repos/…/pages/builds/latest`: status built,
+    after the bot commit), the site shows the change. Then publish from the Mac: the pull brings both
+    commits, and no Action run starts. Revert the test change with a normal Mac publish. If Pages doesn't
+    redeploy after the bot's push, note it under Blocked with the fix to try (a `deploy-pages` job).
+  done: run list shows 1 success; the Pages build is newer than the bot commit; local repo clean and in sync
+  return: <= 10 lines: run times, Pages result, anything that needed fixing
+
+- [ ] S7 Review
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:reviewer
+  model: opus    effort: high
+  after: S4,S5,S6
+  context: `git diff main...feature/online-editor`
+  do: Look for: auth bypass in the Worker (JWT check on every route, aud/exp, token leaking to the page or
+    logs), path or book injection, overwrites without sha, chord spacing lost anywhere (CRLF, trim,
+    textarea), frontmatter keys dropped on edit, publish_book/sync_book losing local edits, the Action
+    loop/race (two quick saves).
+  done: findings listed; important ones fixed and tests pass; then commit, PR, merge per the git rules
+  return: <= 10 lines: findings and what was fixed
+
+Escalation: a failed step is retried once one level higher (low → medium → high, then sonnet → opus) with the
+failure in its brief; failing again, or no longer fitting the code, it goes under "Blocked" with the reason;
+continue with steps that don't depend on it.
+
+### Run log
+- S1 2026-12-07: pass, tests/ 94 passed (bare `pytest -q` also collects scratch/ scripts and errors; verify with tests/ path)
+- S3 2026-12-07: pass, 96 passed, YAML ok; build already took a path (`book/`). For S7: templates/github/ now listed as a --template choice
+- S2 2026-12-07: pass, 99 passed; conflicts raise CreateError naming files, local edit kept in file + autostash
+- S4 2026-12-07: pass, node 17/17; dry run bundles (needs `--config cloud/wrangler.toml`, XDG_CONFIG_HOME in cloud/.wrangler). /api/book uses one GraphQL call; slug uses toLowerCase not casefold; label-style tags rewritten as ids when edited (S7)
+
+## 2026-12-05 — Liturgia himnos vs LH CEE (report only) + "Tarde te amé"
+- `scratch/etf_himnos.py` compares every `himno*.md` with the ETF hymn text (reuses etf_compare/cee_compare). Report: `scratch/liturgia/himnos-lh-cee.html`. `scratch/etf_fetch_more.py <dates>` cached Advent/Lent/OL/Completas pages.
+- ETF prints alternative hymns after "o bien:"; the script reads them all (first version missed them).
+- Result: 72 himnos, 37 identical, 35 differ (mostly sung-version artifacts: no "Amén", refrains, "A - amén"); not in LH CEE: Dies irae, Cuando la luz del sol es ya poniente; Cielos lloved is built on the "Oh" antiphons, not an LH hymn.
+- Fixed and published: Preparemos los caminos (missing stanza "De los montes la dulzura…", "ven, tu pueblo").
+- **Pending (user reviews by hand, don't apply automatically):** the other differing himnos in `scratch/liturgia/himnos-lh-cee.html`, especially Quédate con nosotros (tarde/noche), ¿Qué ves en la noche? (le/lo), ¿Quién es este que viene? (con/por, missing closing lines), Acuérdate de Jesucristo (si/sin), Eres la luz (sostienen/sostiene), Hora de la tarde (extra "de tus viñadores"), Omnipotente altísimo (different text).
+- Added `tarde_te_ame_popular.md` (from a photo) to cancionero-organo (misa/comunion, adoracion, espanol) and cancionero (misa/comunion, adoracion, tema/cristo). Published cancionero-organo, cancionero, cancionero-liturgia.
+- Comunes added to cancionero-liturgia (published 2026-12-05). Source: ETF's "Preparar una hora a partir de un Común" form, fetched as solemnidad (`scratch/etf_comunes.py`, idd per común). `scratch/add_comunes.py [--write]` matches each slot against the book and writes.
+  - User's choices: tree branch + `comunes` menu tag; 10 comunes (santos varones/santas mujeres variants merged; religiosos' Primeras Vísperas himno added as an alternative); Primeras Vísperas, Laudes, Vísperas complete + Oficio de lectura himno only.
+  - horas.yaml: `Comunes` branch (anchor `&comun`); tags.yaml: `comunes` tag with 10 subtags.
+  - 35 new himnos (text only, ETF wording) + new `cantico-1p-2-21b-24.md`; 22 existing salmos/cánticos got comunes paths + tag (all 100% text matches).
+  - Hand-picked: dedicación cántico slot holds Ap 19 + the Lent one (Col 1 in Primeras Vísperas, Ap 15 in Vísperas); mártires/un mártir Primeras Vísperas use the whole `salmo-117.md` as Salmo 1 (ETF splits it 117-A/117-B), so Salmo 2 stays empty.
+
+## 2026-12-06 — Propio de los Santos + Solemnidades y fiestas del Señor (cancionero-liturgia, published 2026-12-06)
+- `scratch/etf_santoral.py` crawls ETF 2026–2029 (a celebration hidden by a Sunday or a bigger feast one year shows in another), saints (`lt_2134`) and Sundays (`lt_52134`), skips the daily Oficio de difuntos (idd 688); joined per idd → `scratch/liturgia/santoral.json`. A Lent/Advent "conmemoración" page is replaced by a year with the real memoria; Primeras Vísperas don't count as the date.
+- `scratch/add_propio.py [--write|--tree]`; plan in `scratch/liturgia/propio-plan.txt`.
+  - Rules: memorias get only their own himnos (not a común's); fiestas/solemnidades the whole Primeras Vísperas/Laudes/Vísperas + Oficio de lectura himno. Celebrations never twice on one date → movable.
+  - Left out: ordinary Sundays, Ash Wednesday, Easter octave, Holy Week Mon–Wed (ETF ranks them solemnidad), conmemoraciones.
+  - User's choices: tag `propio_de_los_santos` (months), tree Propio de los Santos › Mes › "D · Celebración"; movable feasts in new tag/branch `solemnidades_y_fiestas_del_senor` (one subtag per feast).
+  - 70 celebrations; 120 new himnos, new `salmo-063`, `salmo-024-1-11`, `salmo-027-1-3-6-9`, `cantico-1tm-3-16` (with Gloria; Gloria also added to `cantico-1p-2-21b-24`).
+  - Reused with different wording (add to the user's manual himno review): ¿Quién es este que viene? (Domingo de Ramos), Omnipotente altísimo (San Francisco), Te damos gracias, Señor (Témporas).
+
 ## Plan: horas-default-session (2026-12-02)
 Goal: Add a "+ default session" button next to Laudes, Vísperas (including Domingo's Primeras/Segundas Vísperas) and Completas hours in Contenido → Liturgia de las Horas that replaces the current session with that hour's configured default songs and opens the Menu drawer. Out of scope: confirmation dialog before replacing, auto-scrolling to the first song, sidebar drawer days/hours expansion, committing or pushing `cancionero-liturgia`.
 Branch: feature/horas-default-session
@@ -1851,6 +2041,15 @@ read as images; the text layer is OCR noise).
 - All wrong notes fall in doubtful bars (0 in clean bars), but 63 of 99 bars are doubtful.
 - p.281 durations: homr reads quarter heads as halves (not the time signature). Image-detection fallback for boxes
   not built: every page has an .omr.
+
+## 2026-12-07: online editor (cloud/)
+
+- New cloud/: Worker + static page to add/edit songs of the BOOKS repos from a phone, each save one
+  GitHub commit (409 if the file moved; never overwrites). Every /api call checks the Access JWT.
+- src/song.js ports song_name/free_path/song_file; test/fixtures.json made by scratch/cloud_fixtures.py
+  (Python output, 4 cases). Edits change only title/autor/capo/song_tags lines.
+- `npm --prefix cloud install` (local), `npm --prefix cloud test` (17 pass), wrangler deploy --dry-run ok.
+- Not done: ACCESS_TEAM/ACCESS_AUD empty, GITHUB_TOKEN secret not set, not deployed.
 
 ## Blocked
 
