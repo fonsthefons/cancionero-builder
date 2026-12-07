@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker from "../src/worker.js";
 
-const env = { BOOKS: "cancionero-organo", OWNER: "me", ACCESS_TEAM: "team", ACCESS_AUD: "aud", GITHUB_TOKEN: "secret-token" };
+const env = { BOOKS: "cancionero-organo", OWNER: "me", ACCESS_TEAM: "team", ACCESS_AUD: "aud", CF_TO_GITHUB_TOKEN: "secret-token" };
 const ISS = "https://team.cloudflareaccess.com";
 const pair = await crypto.subtle.generateKey(
   { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },

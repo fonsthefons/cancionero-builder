@@ -55,7 +55,7 @@ async function github(env, path, init = {}) {
   return fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${env.CF_TO_GITHUB_TOKEN}`, Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "cancionero-editor",
     },
   });
