@@ -57,7 +57,7 @@ test("a book outside BOOKS is rejected before GitHub is called", async () => {
 });
 
 test("a bad song path is rejected before GitHub is called", async () => {
-  for (const id of ["../book", "x.md", "A", "a/b", ""]) {
+  for (const id of ["../book", "x.md", "A", "a/b", "", "a-.."]) {
     const r = await call(`/api/song?b=cancionero-organo&id=${encodeURIComponent(id)}`, { token: await jwt() });
     assert.equal(r.status, 400, id);
   }
