@@ -70,9 +70,9 @@ def test_rows_chord_lines_with_marks():
         {"chords": [[2, "E"], [6, "A"], [13, "E"], [20, "F#m"], [27, "-"], [29, "D"]],
          "lyric": "Tú Señor sabes, puedes y me amas"}]
     assert rows("| Em | C |\nla")[0]["chords"] == [[0, "|"], [2, "Em"], [5, "|"], [7, "C"], [9, "|"]]
-    # a tab character would move columns: kept as text, with its lyric
-    assert rows("G\tD\nla la\nC\nmore") == [{"text": "G\tD"}, {"text": "la la"},
-                                           {"chords": [[0, "C"]], "lyric": "more"}]
+    # tabs are 2 columns, as in the book (builder/lyrics.py TAB_WIDTH)
+    assert rows("      C\t\t\t        D\ny muchos se acóbardaran") == [
+        {"chords": [[6, "C"], [20, "D"]], "lyric": "y muchos se acóbardaran"}]
 
 
 def test_rows_bold():

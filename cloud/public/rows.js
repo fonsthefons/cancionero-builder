@@ -44,7 +44,7 @@ export function isChordLine(line) {
 // rows between ** lines get bold: true.
 export function rows(body) {
   const found = [];
-  let pending = null, kept = false, bold = false;
+  let pending = null, bold = false;
   const add = row => {
     if (bold && (row.text ?? "x").trim()) row.bold = true;
     found.push(row);
@@ -53,7 +53,7 @@ export function rows(body) {
     const line = cleanLine(raw);
     if (line.trim() === BOLD_MARK) {
       if (pending !== null) add({ chords: pending, lyric: null });
-      pending = null; kept = false; bold = !bold;
+      pending = null; bold = !bold;
       continue;
     }
     const special = !line.trim() || LABEL_RE.test(line) || words(line).some(isTablature);
@@ -62,14 +62,12 @@ export function rows(body) {
       add({ chords: pending, lyric: null });
       pending = null;
     }
-    const keep = chords && raw.includes("\t"); // tabs would move columns: kept as text
-    if (keep || special || (kept && !chords)) add({ text: raw });
-    else if (chords) pending = [...raw.matchAll(/\S+/g)].map(m => [m.index, m[0]]);
+    if (special) add({ text: raw });
+    else if (chords) pending = [...line.matchAll(/\S+/g)].map(m => [m.index, m[0]]); // tabs: 2 columns, as in the book
     else {
       add({ chords: pending || [], lyric: raw });
       pending = null;
     }
-    kept = keep;
   }
   if (pending !== null) add({ chords: pending, lyric: null });
   return found;
