@@ -24,7 +24,7 @@ from builder.text import slug, spanish_sort_key  # noqa: E402
 @pytest.mark.parametrize("line", [
     "G  C  D", "Am7 A7sus2 C#m7b5", "D/F#  Em", "| C  | Am  F  | x2", "G D C D (x2)",
     "Bb/D  Bbm/Db  C7  C7-9  C7  F", "   G    D/F#    Em7     D--A", "|C---|C---|G---|G7---|",
-    "Amadd9 GSus",
+    "Amadd9 GSus", "F G C F C / F G C", "G – C (x2)", "Em — D",
 ])
 def test_chord_lines(line):
     assert is_chord_line(line)
@@ -33,7 +33,7 @@ def test_chord_lines(line):
 @pytest.mark.parametrize("line", [
     "Sopla Señor, sopla en mí", "G|--2----2---2-2-2--1-----0---0----|  x3",
     "B|-10/12----12-10-12b-10--8/10-12-10--8--10b--8--|", "Bb  x13331", "B-----------------",
-    "A ti te alabo", "",
+    "A ti te alabo", "", "A - amén", "/ – —",
 ])
 def test_not_chord_lines(line):
     assert not is_chord_line(line)

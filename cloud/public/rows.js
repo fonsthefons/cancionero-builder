@@ -10,7 +10,7 @@ const CHORD_RE = new RegExp(
   "(?:(?:maj|sus|add)\\d+|[#b]\\d+|\\d+)*" +
   "(?:/[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|dom)?\\d*)?" +
   `)(?!${W})`, "gu");
-const SEPARATOR_RE = /^(?:[-|()]+|\(?[xX]\d{1,2}\)?)$/;
+export const SEPARATOR_RE = /^(?:[-–—|()/]+|\(?[xX]\d{1,2}\)?)$/;
 const LABEL_RE = /^(\s*(?:intro|solo|final|punteo|outro|out|puente|interludio|flexa)\s*:)(.*)$/i;
 const TAB_START_RE = /^[A-Ga-g](?:\|[-\d]|-{2,}(?!-)(?![A-G]))/;
 const TAB_DIGITS_RE = /--\d|\d--/;
@@ -56,8 +56,8 @@ export function rows(body) {
       pending = null; bold = !bold;
       continue;
     }
-    const special = !line.trim() || LABEL_RE.test(line) || words(line).some(isTablature);
-    const chords = !special && isChordLine(line);
+    const chords = isChordLine(line); // the book's test first (builder/lyrics.py verse_html)
+    const special = !chords && (!line.trim() || LABEL_RE.test(line) || words(line).some(isTablature));
     if (pending !== null && (special || chords)) {
       add({ chords: pending, lyric: null });
       pending = null;

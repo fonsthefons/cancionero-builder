@@ -70,6 +70,8 @@ def test_rows_chord_lines_with_marks():
         {"chords": [[2, "E"], [6, "A"], [13, "E"], [20, "F#m"], [27, "-"], [29, "D"]],
          "lyric": "Tú Señor sabes, puedes y me amas"}]
     assert rows("| Em | C |\nla")[0]["chords"] == [[0, "|"], [2, "Em"], [5, "|"], [7, "C"], [9, "|"]]
+    # what the book renders as a chord line is one here too, even if it starts like a label
+    assert rows("Solo:Bm-E-G7\nla")[0]["chords"] == [[0, "Solo:Bm-E-G7"]]
     # tabs are 2 columns, as in the book (builder/lyrics.py TAB_WIDTH)
     assert rows("      C\t\t\t        D\ny muchos se acóbardaran") == [
         {"chords": [[6, "C"], [20, "D"]], "lyric": "y muchos se acóbardaran"}]

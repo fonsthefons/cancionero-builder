@@ -1,7 +1,7 @@
 // The chord grid: tap a chord line to add a chord, drag a chord to move it, tap it to rename,
 // make optional ( ) or delete it. Copied from web/editor/editor.js (chord view, line split/join,
 // bold verses, undo) without the semitono parts; Undo/Redo and the ( ) / ✕ buttons are for phones.
-import { LONG_LINE, isBlank, rows, serialize, toggleOptional } from "./rows.js";
+import { LONG_LINE, SEPARATOR_RE, isBlank, rows, serialize, toggleOptional } from "./rows.js";
 
 const $ = id => document.getElementById(id);
 // rows: the chord view; body: the song text (rows are only written back into it once something changed: `dirty`)
@@ -131,7 +131,7 @@ function editChord(line, col, chord) {
 function chordElement(line, chord) {
   const span = document.createElement("span");
   // marks (-, |, (x2)) shown plain, as the book does (builder/lyrics.py SEPARATOR_RE)
-  span.className = /^(?:[-|()]+|\(?[xX]\d{1,2}\)?)$/.test(chord[1]) ? "chord sep" : "chord";
+  span.className = SEPARATOR_RE.test(chord[1]) ? "chord sep" : "chord";
   span.tabIndex = 0;
   span.textContent = chord[1];
   span.style.left = chord[0] + "ch";
