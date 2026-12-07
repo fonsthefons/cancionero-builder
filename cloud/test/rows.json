@@ -28,5 +28,6 @@
 {"case": "edge 1", "body": "(G)   Am  (x2)\nlinea\n\nIntro: G D\n**\nC\nestribillo\n**\n", "rows": [{"chords": [[0, "(G)"], [6, "Am"], [10, "(x2)"]], "lyric": "linea"}, {"text": ""}, {"text": "Intro: G D"}, {"chords": [[0, "C"]], "lyric": "estribillo", "bold": true}, {"text": ""}]},
 {"case": "edge 2", "body": "e|--2--0--|\nB|---3----|\nG D\ntexto", "rows": [{"text": "e|--2--0--|"}, {"text": "B|---3----|"}, {"chords": [[0, "G"], [2, "D"]], "lyric": "texto"}]},
 {"case": "edge 3", "body": "G\tD\nchords with a tab\nE   A\n", "rows": [{"chords": [[0, "G"], [2, "D"]], "lyric": "chords with a tab"}, {"chords": [[0, "E"], [4, "A"]], "lyric": null}, {"text": ""}]},
-{"case": "edge 4", "body": "Do Re\nespañol   con nbsp\nD/F#  C#m7b5  Asus4\n", "rows": [{"chords": [], "lyric": "Do Re"}, {"chords": [], "lyric": "español   con nbsp"}, {"chords": [[0, "D/F#"], [6, "C#m7b5"], [14, "Asus4"]], "lyric": null}, {"text": ""}]}
+{"case": "edge 4", "body": "Do Re\nespañol   con nbsp\nD/F#  C#m7b5  Asus4\n", "rows": [{"chords": [], "lyric": "Do Re"}, {"chords": [], "lyric": "español   con nbsp"}, {"chords": [[0, "D/F#"], [6, "C#m7b5"], [14, "Asus4"]], "lyric": null}, {"text": ""}]},
+{"case": "edge 5", "body": "F G C / F G C\nG – C (x2)\nSolo:Bm-E-G7\nla\n", "rows": [{"chords": [[0, "F"], [2, "G"], [4, "C"], [6, "/"], [8, "F"], [10, "G"], [12, "C"]], "lyric": null}, {"chords": [[0, "G"], [2, "–"], [4, "C"], [6, "(x2)"]], "lyric": null}, {"chords": [[0, "Solo:Bm-E-G7"]], "lyric": "la"}, {"text": ""}]}
 ]

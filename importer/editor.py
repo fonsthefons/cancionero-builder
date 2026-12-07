@@ -80,9 +80,9 @@ def rows(body):
                 add({"chords": pending, "lyric": None})
             pending, bold = None, not bold
             continue
-        special = (not line.strip() or LABEL_RE.fullmatch(line)
-                   or any(is_tablature(word) for word in line.split()))
-        chords = not special and is_chord_line(line)
+        chords = is_chord_line(line)  # the book's test first (builder/lyrics.py verse_html)
+        special = not chords and (not line.strip() or LABEL_RE.fullmatch(line)
+                                  or any(is_tablature(word) for word in line.split()))
         if pending is not None and (special or chords):
             add({"chords": pending, "lyric": None})
             pending = None

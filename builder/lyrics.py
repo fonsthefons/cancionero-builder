@@ -25,7 +25,7 @@ CHORD_RE = re.compile(
     r")(?!\w)"
 )
 # also repeat marks: x2, (x4); not fingerings such as x32010 (shown as lyrics)
-SEPARATOR_RE = re.compile(r"[-|()]+|\(?[xX]\d{1,2}\)?")
+SEPARATOR_RE = re.compile(r"[-–—|()/]+|\(?[xX]\d{1,2}\)?")  # also "/" and long dashes as bar marks
 TAB_WIDTH = 2
 BOLD_MARK = "**"
 
