@@ -117,8 +117,9 @@ def create_book(name, settings, books_dir, tags=None, copy_tags_from=None, templ
     and turn on GitHub Pages. `template`: a folder name in templates/ whose files
     (tags.yaml, horas.yaml, songs/...) are copied in. Returns the Book."""
     check_name(name, books_dir)
-    if template and not (TEMPLATES_DIR / template).is_dir():
-        found = ", ".join(sorted(p.name for p in TEMPLATES_DIR.glob("*") if p.is_dir())) or "none"
+    books = sorted(p.name for p in TEMPLATES_DIR.glob("*") if p.is_dir() and p != WORKFLOW.parent)
+    if template and template not in books:
+        found = ", ".join(books) or "none"
         raise CreateError(f'there is no template "{template}" in {TEMPLATES_DIR} (found: {found})')
     root = Path(books_dir) / name
     settings = dict(settings)

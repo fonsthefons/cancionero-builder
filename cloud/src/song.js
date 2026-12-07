@@ -46,7 +46,7 @@ function tagLines(tags) {
   const entries = Object.entries(tags || {});
   if (!entries.length) return [];
   return ["song_tags:", ...entries.flatMap(([id, subs]) =>
-    subs.length ? [`  ${id}:`, ...subs.map(sub => `    - ${sub}`)] : [`  ${id}: []`])];
+    subs.length ? [`  ${yamlValue(id)}:`, ...subs.map(sub => `    - ${yamlValue(sub)}`)] : [`  ${yamlValue(id)}: []`])];
 }
 
 const fieldLines = {
@@ -82,22 +82,33 @@ export function splitFrontmatter(text) {
   throw new Error("frontmatter block is never closed with `---`");
 }
 
-// parse_tags, with tags and subtags as ids (slug) so they match the tag picker
-export function songTags(raw) {
+// As Taxonomy.resolve finds a written name: itself if listed, else its slug if listed; a free name stays as written
+function resolveName(written, listed) {
+  written = String(written);
+  return listed.has(written) || !listed.has(slug(written)) ? written : slug(written);
+}
+
+// parse_tags; tags and subtags in tags.yaml (choices from bookInfo) become their ids so they match the
+// tag picker, free ones keep the song's spelling so an edit never renames them
+export function songTags(raw, choices = []) {
   if (raw == null) return {};
   if (Array.isArray(raw)) raw = Object.fromEntries(raw.map(tag => [tag, []]));
   if (typeof raw !== "object") throw new Error("song_tags must be a mapping like `misa: [entrada]`");
-  return Object.fromEntries(Object.entries(raw).map(([tag, subs]) =>
-    [slug(tag), [].concat(subs ?? []).map(slug)]));
+  const tags = new Set(choices.map(c => c.tag));
+  return Object.fromEntries(Object.entries(raw).map(([written, subs]) => {
+    const tag = resolveName(written, tags);
+    const listed = new Set(choices.filter(c => c.tag === tag && c.sub).map(c => c.sub));
+    return [tag, [].concat(subs ?? []).map(sub => resolveName(sub, listed))];
+  }));
 }
 
 const text = value => (value == null ? "" : String(value).trim());
 
-export function readSong(content) {
+export function readSong(content, choices = []) {
   const { meta, lines, end } = splitFrontmatter(content);
   return {
     title: text(meta.title), autor: text(meta.autor), capo: text(meta.capo),
-    tags: songTags(meta.song_tags), body: lines.slice(end + 1).join("\n"),
+    tags: songTags(meta.song_tags, choices), body: lines.slice(end + 1).join("\n"),
   };
 }
 
@@ -122,7 +133,7 @@ export function editSong(content, book, f) {
     title: text(meta.title) === f.title,
     autor: text(meta.autor) === f.autor || (!meta.autor && isDefaultAuthor(book, f.autor)),
     capo: text(meta.capo) === f.capo,
-    song_tags: JSON.stringify(songTags(meta.song_tags)) === JSON.stringify(songTags(f.tags)),
+    song_tags: JSON.stringify(songTags(meta.song_tags, book.choices)) === JSON.stringify(songTags(f.tags, book.choices)),
   };
   for (const name of ["title", "autor", "capo", "song_tags"]) {
     if (unchanged[name]) continue;
