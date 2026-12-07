@@ -24,13 +24,22 @@
         <label>Title <input id="title" required></label>
         <label>Author <input id="autor"></label>
         <label>Capo <input id="capo" inputmode="numeric"></label>
+        <div class="row">
+            <h3>Chords and lyrics</h3>
+            <button type="button" id="text-toggle">Plain text</button>
+        </div>
+        <div class="row" id="grid-tools">
+            <button type="button" id="undo">↶ Undo</button>
+            <button type="button" id="redo">↷ Redo</button>
+        </div>
+        <p class="hint">Tap the shaded line above the lyrics to add a chord. Drag a chord to move it. Tap a chord to rename it; ( ) makes it optional, ✕ deletes it.</p>
+        <div id="grid"></div>
+        <textarea id="body" rows="20" wrap="off" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Chords and lyrics" hidden></textarea>
         <fieldset>
             <legend>Tags</legend>
             <div id="tag-boxes"></div>
             <label id="more-tags-label">Other tags <input id="more-tags" placeholder="tag or tag/subtag, comma-separated"></label>
         </fieldset>
-        <label for="body">Chords and lyrics</label>
-        <textarea id="body" rows="20" wrap="off" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
         <div class="row">
             <button id="save" class="primary">Save</button>
             <button id="back">Back to the list</button>
@@ -38,6 +47,6 @@
     </section>
     <p id="status" role="status"></p>
 </main>
-<script src="editor.js"></script>
+<script type="module" src="editor.js"></script>
 </body>
 </html>

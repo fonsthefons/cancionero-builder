@@ -26,6 +26,7 @@
     }
 }
 
+[hidden] { display: none !important; } /* over the display rules below (#body) */
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); }
 header { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; padding: 0.6rem 1rem; background: var(--page); border-bottom: 1px solid var(--border); }
 h1 { font-size: 1.1rem; margin: 0; color: var(--accent); }
@@ -46,4 +47,35 @@ button.primary { background: var(--accent); color: var(--page); }
 #status { color: var(--muted); font-size: 0.9rem; }
 #status.error { color: #c0392b; }
 /* Chords sit over their syllables: no wrapping, every space kept, scroll sideways. */
+h3 { font-size: 0.95rem; margin: 0.3rem 0; align-self: center; flex: 1; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 0.3rem 0; }
+
+/* Chord grid (as web/editor/editor.css): everything monospace so a chord's column is a character column. */
+:root { --chord: #1a8f8f; }
+@media (prefers-color-scheme: dark) { :root { --chord: #5ed6cc; } }
+#grid { font-family: var(--mono); font-size: 15px; overflow-x: auto; padding-bottom: 0.5rem; }
+#grid .chords { position: relative; height: 1.6em; background: color-mix(in srgb, var(--chord) 7%, transparent); cursor: text; }
+#grid .chords:hover { background: color-mix(in srgb, var(--chord) 16%, transparent); }
+#grid .lyric, #grid .text { white-space: pre; min-height: 1.3em; }
+#grid .text { color: var(--muted); }
+#grid .lyric:focus, #grid .text:focus { outline: 1px dashed var(--muted); }
+#grid .verse { display: flex; align-items: flex-start; gap: 0.4rem; }
+#grid .verse > div { flex: 1; }
+#grid > .text { margin-left: 2.2rem; }
+#grid .bold-toggle { font: bold 0.75rem var(--sans); width: 1.8rem; padding: 0.1rem 0; opacity: 0.5; flex: none; }
+#grid .verse.bold .bold-toggle { opacity: 1; background: var(--accent); color: var(--page); }
+#grid .verse.bold .lyric, #grid .verse.bold .text { font-weight: bold; color: var(--ink); }
+#grid .chord { position: absolute; top: 0; color: var(--chord); font-weight: bold; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#grid .chord.sep { color: var(--muted); font-weight: normal; }
+#grid .too-long { background: color-mix(in srgb, #f5c400 30%, transparent); }
+#grid .too-long::after { content: "too long, might not render properly"; display: block; font: 0.75rem var(--sans); color: #8a6d00; }
+@media (prefers-color-scheme: dark) { #grid .too-long::after { color: #f5c400; } }
+#grid .chord-box { position: absolute; top: 0; z-index: 1; display: flex; gap: 2px; }
+#grid .chord-box input { width: 8ch; font-family: var(--mono); font-size: 16px; padding: 0 2px; } /* 16px: iOS doesn't zoom in */
+#grid .chord-box button { font-size: 0.85rem; padding: 0 0.5rem; }
+/* Fingers: taller chord lines, and chords padded to grab (the padding doesn't move their column). */
+@media (pointer: coarse) {
+    #grid .chords { height: 2.2em; }
+    #grid .chord { padding: 0.35em 0.4em; margin: -0.35em -0.4em; }
+}
 #body { display: block; width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 14px; white-space: pre; overflow-x: auto; overflow-wrap: normal; }
