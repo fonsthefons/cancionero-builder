@@ -2,7 +2,17 @@
 
 import unicodedata
 
-from toolbox.text.normalize import slug  # noqa: F401 (song file names and tag ids; re-exported)
+import re
+
+
+def strip_accents(text):
+    return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn")
+
+
+def slug(text):
+    """Song file names and tag ids (local copy of toolbox.text.normalize.slug: the CI build has no toolbox)."""
+    text = strip_accents(str(text).casefold().replace("'", "").replace("’", ""))
+    return re.sub(r"[^a-z0-9]+", "_", text).strip("_")
 
 
 def humanize(tag_id):

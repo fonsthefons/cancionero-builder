@@ -1,0 +1,17 @@
+name = "cancionero-editor"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# The page; /api/* has no file here, so it goes to the Worker.
+[assets]
+directory = "public"
+binding = "ASSETS"
+
+[vars]
+BOOKS = "cancionero-organo"   # comma-separated book repos the editor may change
+OWNER = "fonsthefons"
+ACCESS_TEAM = ""              # <team>.cloudflareaccess.com; empty: every /api call answers 403
+ACCESS_AUD = ""               # the Access application's AUD tag
+
+# Secret, never in this file: npx wrangler secret put GITHUB_TOKEN
+# (fine-grained token, Contents read/write on the BOOKS repos only)

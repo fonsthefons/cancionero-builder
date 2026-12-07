@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Song editor</title>
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header>
+    <h1>Song editor</h1>
+    <select id="book" aria-label="Book"></select>
+</header>
+<main>
+    <section id="list" hidden>
+        <div class="row">
+            <input id="find" type="search" placeholder="Search songs" aria-label="Search songs">
+            <button id="new" class="primary">New song</button>
+        </div>
+        <div id="songs"></div>
+    </section>
+    <section id="form" hidden>
+        <h2 id="form-title"></h2>
+        <label>Title <input id="title" required></label>
+        <label>Author <input id="autor"></label>
+        <label>Capo <input id="capo" inputmode="numeric"></label>
+        <fieldset>
+            <legend>Tags</legend>
+            <div id="tag-boxes"></div>
+            <label id="more-tags-label">Other tags <input id="more-tags" placeholder="tag or tag/subtag, comma-separated"></label>
+        </fieldset>
+        <label for="body">Chords and lyrics</label>
+        <textarea id="body" rows="20" wrap="off" autocorrect="off" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+        <div class="row">
+            <button id="save" class="primary">Save</button>
+            <button id="back">Back to the list</button>
+        </div>
+    </section>
+    <p id="status" role="status"></p>
+</main>
+<script src="editor.js"></script>
+</body>
+</html>
