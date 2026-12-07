@@ -63,10 +63,10 @@ def rows(body):
     line over its lyric line (lyric None: chords alone) and a lyric line alone
     (chords []); a chord line is one as the book sees it (is_chord_line), each of
     its words (marks like - | (x2) too) an item at its column. {text} for blank,
-    label and tablature lines, and for chord lines with tab characters, with the
-    lyric line under them. ** lines aren't rows: the non-blank rows between
+    label and tablature lines. A chord line's tabs count as TAB_WIDTH spaces, as in
+    the book (editor.css shows lyric tabs that wide too). ** lines aren't rows: the non-blank rows between
     them get bold: true (editor.js writes the ** lines back)."""
-    found, pending, kept, bold = [], None, False, False
+    found, pending, bold = [], None, False
 
     def add(row):
         if bold and row.get("text", "x").strip():
@@ -78,7 +78,7 @@ def rows(body):
         if line.strip() == BOLD_MARK:
             if pending is not None:
                 add({"chords": pending, "lyric": None})
-            pending, kept, bold = None, False, not bold
+            pending, bold = None, not bold
             continue
         special = (not line.strip() or LABEL_RE.fullmatch(line)
                    or any(is_tablature(word) for word in line.split()))
@@ -87,16 +87,14 @@ def rows(body):
             add({"chords": pending, "lyric": None})
             pending = None
         # a chord line as the book sees it; its marks (-, |, (x2)) are items too, so they are written back.
-        # Tab characters would move columns: kept as text.
-        keep = chords and "\t" in raw
-        if keep or special or (kept and not chords):
+        # Columns from the cleaned line: tabs are TAB_WIDTH spaces there, as in the book.
+        if special:
             add({"text": raw})
         elif chords:
-            pending = [[m.start(), m.group()] for m in re.finditer(r"\S+", raw)]
+            pending = [[m.start(), m.group()] for m in re.finditer(r"\S+", line)]
         else:
             add({"chords": pending or [], "lyric": raw})
             pending = None
-        kept = keep
     if pending is not None:
         add({"chords": pending, "lyric": None})
     return found

@@ -53,6 +53,7 @@ h3 { font-size: 0.95rem; margin: 0.3rem 0; align-self: center; flex: 1; }
 /* Chord grid (as web/editor/editor.css): everything monospace so a chord's column is a character column. */
 :root { --chord: #1a8f8f; }
 @media (prefers-color-scheme: dark) { :root { --chord: #5ed6cc; } }
+#grid, #body { tab-size: 2; } /* as the book reads tabs (builder/lyrics.py TAB_WIDTH) */
 #grid { font-family: var(--mono); font-size: 15px; overflow-x: auto; padding-bottom: 0.5rem; }
 #grid .chords { position: relative; height: 1.6em; background: color-mix(in srgb, var(--chord) 7%, transparent); cursor: text; }
 #grid .chords:hover { background: color-mix(in srgb, var(--chord) 16%, transparent); }
