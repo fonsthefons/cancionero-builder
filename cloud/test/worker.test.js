@@ -87,8 +87,7 @@ test("a song changed since it was read is not overwritten: 409", async () => {
 test("a new song is committed with an Add message, and the token stays out of the answer", async () => {
   let put;
   github = {
-    "POST https://api.github.com/graphql": { data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries: [] } } } },
-    "GET https://api.github.com/repos/me/cancionero-organo/contents/songs": [{ name: "ave_maria_popular.md" }],
+    "POST https://api.github.com/graphql": { data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries: [{ name: "ave_maria_popular.md", object: null }] } } } },
   };
   const saved = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {

@@ -95,7 +95,8 @@ async function readBook(env, b) {
     } catch { /* unreadable song: left out, as book_songs does */ }
   }
   songs.sort((a, b) => a.title.localeCompare(b.title, "es"));
-  return { ...bookInfo(repo.book.text, repo.tags?.text), songs };
+  const files = (repo.songs?.entries || []).map(entry => entry.name);
+  return { ...bookInfo(repo.book.text, repo.tags?.text), songs, files };
 }
 
 // ---------- requests ----------
@@ -123,12 +124,13 @@ async function save(env, input) {
   const f ={ title: str(input.title), autor: str(input.autor), capo: str(input.capo), body: input.body, tags: input.tags || {} };
   if (!f.title) throw new HttpError(400, "the song needs a title");
   if (typeof f.body !== "string") throw new HttpError(400, "body must be text");
-  const tagId = /^[\p{L}\p{N}_-]+$/u; // written raw into the YAML: no spaces, colons or quotes
+  const tagName = /^[^\n\r/]{1,80}$/; // ids or labels as songs write them; quoted in the YAML when needed
   if (typeof f.tags !== "object" || Array.isArray(f.tags)
-    || !Object.entries(f.tags).every(([t, subs]) => tagId.test(t) && Array.isArray(subs) && subs.every(s => tagId.test(s)))) {
-    throw new HttpError(400, "tags must be {tag: [subtags]} ids");
+    || !Object.entries(f.tags).every(([t, subs]) => tagName.test(t) && Array.isArray(subs) && subs.every(s => typeof s === "string" && tagName.test(s)))) {
+    throw new HttpError(400, "tags must be {tag: [subtags]}");
   }
   const book = await readBook(env, b);
+  f.tags = songTags(f.tags, book.choices);
   if (book.strict_tags) {
     const known = new Set(book.choices.map(c => `${c.tag}/${c.sub ?? ""}`));
     const bad = Object.entries(f.tags).flatMap(([t, subs]) => [`${t}/`, ...subs.map(s => `${t}/${s}`)]).find(k => !known.has(k));
@@ -143,18 +145,17 @@ async function save(env, input) {
     text = editSong(current.text, book, f);
     sha = input.sha;
   } else {
-    const names = (await githubJson(env, `/repos/${env.OWNER}/${b}/contents/songs`)).map(e => e.name);
-    id = freeName(names, songName(book, f.title, f.autor));
+    id = freeName(book.files, songName(book, f.title, f.autor)); // every name in songs/: the contents API stops at 1000
     songPath(id);
     text = songFile(book, f, new Date().toISOString().slice(0, 10));
   }
   let check; // the file must read back as the song typed
   try {
-    check = readSong(text);
+    check = readSong(text, book.choices);
   } catch (e) {
     throw new HttpError(400, `the song file would not be valid: ${e.message}`);
   }
-  if (check.title !== f.title || JSON.stringify(check.tags) !== JSON.stringify(songTags(f.tags))) {
+  if (check.title !== f.title || JSON.stringify(check.tags) !== JSON.stringify(f.tags)) {
     throw new HttpError(400, "the song would not read back as typed");
   }
 
@@ -174,11 +175,14 @@ async function api(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/books") {
     return { books: String(env.BOOKS || "").split(",").map(s => s.trim()).filter(Boolean) };
   }
-  if (request.method === "GET" && url.pathname === "/api/book") return readBook(env, checkBook(env, q.get("b")));
+  if (request.method === "GET" && url.pathname === "/api/book") {
+    const { files, ...book } = await readBook(env, checkBook(env, q.get("b")));
+    return book;
+  }
   if (request.method === "GET" && url.pathname === "/api/song") {
     const b = checkBook(env, q.get("b"));
     const { file, text } = await getSong(env, b, q.get("id"));
-    return { id: q.get("id"), sha: file.sha, ...readSong(text) };
+    return { id: q.get("id"), sha: file.sha, ...readSong(text, (await readBook(env, b)).choices) };
   }
   if (request.method === "POST" && url.pathname === "/api/save") {
     // a cross-site form can't send application/json without a CORS preflight, which we never answer

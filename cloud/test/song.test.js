@@ -44,9 +44,19 @@ const OLD = [
 ].join("\n");
 
 test("an edit with nothing changed gives the file back as it was", () => {
-  const song = readSong(OLD);
-  assert.deepEqual(song.tags, { misa: ["entrada"] });
-  assert.equal(editSong(OLD, {}, song), OLD);
+  const choices = [{ tag: "misa", sub: null }, { tag: "misa", sub: "entrada" }];
+  const song = readSong(OLD, choices);
+  assert.deepEqual(song.tags, { misa: ["entrada"] }); // tags.yaml tags as their ids, for the picker
+  assert.equal(editSong(OLD, { choices }, song), OLD);
+  assert.equal(editSong(OLD, {}, readSong(OLD)), OLD);
+});
+
+test("free tags keep the song's spelling when other tags change", () => {
+  const song = readSong(OLD.replace("  Misa:\n  - Entrada", "  Pasión: []\n  Primer ciclo: []"));
+  assert.deepEqual(song.tags, { "Pasión": [], "Primer ciclo": [] });
+  const text = editSong(OLD, {}, { ...song, tags: { ...song.tags, adviento: [] } });
+  assert.match(text, /song_tags:\n {2}Pasión: \[\]\n {2}Primer ciclo: \[\]\n {2}adviento: \[\]\n/);
+  assert.deepEqual(readSong(text).tags, { "Pasión": [], "Primer ciclo": [], adviento: [] });
 });
 
 test("an edit changes only title, autor, capo and tags; other keys and the body stay as typed", () => {

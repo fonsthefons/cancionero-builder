@@ -37,6 +37,15 @@ def test_new_book_has_build_workflow(tmp_path):
     assert (book.root / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8") == create.WORKFLOW.read_text(encoding="utf-8")
 
 
+def test_workflow_folder_is_not_a_book_template(tmp_path):
+    import pytest
+    from builder import create
+
+    with pytest.raises(create.CreateError) as error:
+        create.create_book("wf", {}, tmp_path, template="github", log=lambda _: None)
+    assert "github" not in str(error.value).split("found:")[1]
+
+
 def test_build_takes_a_path(tmp_path):
     import cancionero
     from builder import create
