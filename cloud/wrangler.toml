@@ -12,8 +12,8 @@ binding = "ASSETS"
 [vars]
 BOOKS = "cancionero-organo"   # comma-separated book repos the editor may change
 OWNER = "fonsthefons"
-ACCESS_TEAM = ""              # <team>.cloudflareaccess.com; empty: every /api call answers 403
-ACCESS_AUD = ""               # the Access application's AUD tag
+ACCESS_TEAM = "steep-king-897d"           # <team>.cloudflareaccess.com; empty: every /api call answers 403
+ACCESS_AUD = "7bfcce75a58e77ecaf461627b2145d9996411692e916e4a8904885532e8dc824"            # the Access application's AUD tag
 
 # Secret, never in this file: npx wrangler secret put CF_TO_GITHUB_TOKEN
 # (fine-grained token, Contents read/write on the BOOKS repos only)
