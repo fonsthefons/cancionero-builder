@@ -1,6 +1,8 @@
 name = "cancionero-editor"
 main = "src/worker.js"
 compatibility_date = "2026-12-01"
+workers_dev = true      # the one address Cloudflare Access protects
+preview_urls = false    # per-version URLs would sit outside that Access application
 
 # The page; /api/* has no file here, so it goes to the Worker.
 [assets]
