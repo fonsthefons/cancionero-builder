@@ -3,7 +3,7 @@
 // builder/tags.py (yaml_text, Taxonomy.load/choices) and builder/songs.py (split_frontmatter, parse_tags).
 import yaml from "js-yaml";
 
-export const ID_RE = /^[a-z0-9_]+$/;
+export const ID_RE = /^[a-z0-9_-]+$/; // books name files "<group>-<song>" (organo); no "/" or "." so no path escape
 const NO_AUTHOR = "popular";
 
 export function slug(text) {
