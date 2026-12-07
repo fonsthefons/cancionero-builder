@@ -1,5 +1,7 @@
 // Song editor page: book picker -> song list -> form. Talks only to /api (src/worker.js).
-const $ = id => document.getElementById(id);
+import { currentBody, redo, showBody, toggleText, undo } from "./grid.js";
+
+const $ =id => document.getElementById(id);
 let book = null; // /api/book answer + its name
 let song = null; // {id, sha} of the song open, null for a new one
 
@@ -67,7 +69,7 @@ function showForm(fields) {
   $("autor").value = fields.autor;
   $("autor").placeholder = book.default_author || "";
   $("capo").value = fields.capo;
-  $("body").value = fields.body;
+  showBody(fields.body);
   const has = (tag, sub) => (sub ? (fields.tags[tag] || []).includes(sub) : tag in fields.tags);
   const boxes = book.choices.map(c => tagBox(c.tag, c.sub, c.label, has(c.tag, c.sub)));
   const listed = new Set(book.choices.map(c => (c.sub ? `${c.tag}/${c.sub}` : c.tag)));
@@ -111,7 +113,7 @@ async function save() {
   $("save").disabled = true;
   status("Saving…");
   try {
-    const sent = { title: $("title").value, autor: $("autor").value, capo: $("capo").value, tags: chosenTags(), body: $("body").value };
+    const sent = { title: $("title").value, autor: $("autor").value, capo: $("capo").value, tags: chosenTags(), body: currentBody() };
     const done = await api("/api/save", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ b: book.name, ...(song && { id: song.id, sha: song.sha }), ...sent }),
@@ -146,4 +148,7 @@ $("back").onclick = () => {
   showSongs();
 };
 $("save").onclick = save;
+$("text-toggle").onclick = toggleText;
+$("undo").onclick = undo;
+$("redo").onclick = redo;
 loadBooks().catch(e => status(e.message, true));
