@@ -111,7 +111,7 @@ and Action commits don't cause push rejections.
     `npx --prefix … wrangler deploy --dry-run` bundles without errors
   return: <= 10 lines: files changed, test result, any song_file behaviour not ported
 
-- [ ] S5 Setup guide (user steps)
+- [x] S5 Setup guide (user steps)
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:implementer
   model: sonnet    effort: low
@@ -127,7 +127,7 @@ and Action commits don't cause push rejections.
   done: the file exists and README links it
   return: <= 5 lines
 
-- [ ] S6 Trial on cancionero-organo (Action only)
+- [x] S6 Trial on cancionero-organo (Action only)
   repo: /Users/fons/Documents/programs/hymn_books/cancionero-organo
   run: inline
   after: S2,S3
@@ -167,6 +167,9 @@ continue with steps that don't depend on it.
 - S3 2026-12-07: pass, 96 passed, YAML ok; build already took a path (`book/`). For S7: templates/github/ now listed as a --template choice
 - S2 2026-12-07: pass, 99 passed; conflicts raise CreateError naming files, local edit kept in file + autostash
 - S4 2026-12-07: pass, node 17/17; dry run bundles (needs `--config cloud/wrangler.toml`, XDG_CONFIG_HOME in cloud/.wrangler). /api/book uses one GraphQL call; slug uses toLowerCase not casefold; label-style tags rewritten as ids when edited (S7)
+- S1-S4 merged to main 2026-12-07 (PR #90) so the Action can check out builder main for S6
+- S5 2026-12-07: pass, docs/online-editor.md linked from README:57; `secret put` line lacks --config (S7)
+- S6 2026-12-07: pass. Workflow pushed via Mac publish ([skip ci], no run). API save 60b076c → Build run 47822677056 success in 23 s → bot "Build [skip ci]" 6480265 → Pages built 6480265 at 12:42:34, site showed the edit. Mac pull brought both; revert published with no Action run (1 Build run total); repo clean, in sync. Pages runs for superseded commits show as cancelled (normal)
 
 ## 2026-12-05 — Liturgia himnos vs LH CEE (report only) + "Tarde te amé"
 - `scratch/etf_himnos.py` compares every `himno*.md` with the ETF hymn text (reuses etf_compare/cee_compare). Report: `scratch/liturgia/himnos-lh-cee.html`. `scratch/etf_fetch_more.py <dates>` cached Advent/Lent/OL/Completas pages.
