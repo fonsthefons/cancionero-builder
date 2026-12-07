@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main  # a queued run builds the latest main, not its own older commit
           path: book
       - uses: actions/checkout@v4
         with:

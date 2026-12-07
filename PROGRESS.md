@@ -145,7 +145,7 @@ and Action commits don't cause push rejections.
   done: run list shows 1 success; the Pages build is newer than the bot commit; local repo clean and in sync
   return: <= 10 lines: run times, Pages result, anything that needed fixing
 
-- [ ] S7 Review
+- [x] S7 Review
   repo: /Users/fons/Documents/programs/cancionero-builder
   run: agent:reviewer
   model: opus    effort: high
@@ -170,6 +170,7 @@ continue with steps that don't depend on it.
 - S1-S4 merged to main 2026-12-07 (PR #90) so the Action can check out builder main for S6
 - S5 2026-12-07: pass, docs/online-editor.md linked from README:57; `secret put` line lacks --config (S7)
 - S6 2026-12-07: pass. Workflow pushed via Mac publish ([skip ci], no run). API save 60b076c → Build run 47822677056 success in 23 s → bot "Build [skip ci]" 6480265 → Pages built 6480265 at 12:42:34, site showed the edit. Mac pull brought both; revert published with no Action run (1 Build run total); repo clean, in sync. Pages runs for superseded commits show as cancelled (normal)
+- S7 2026-12-07: review (diff vs a8bd930, since main already had S1-S4). Fixed: Action book checkout `ref: main` (queued run built a stale commit → sw.js rebase conflict; also in cancionero-organo); sync_book soft-resets local commits ahead of upstream (rejected push no longer leaves a half rebase) + test; Worker /api/save needs Content-Type application/json (cross-site form CSRF) + test. Open: tags always rewritten in id form (label-style/hyphenated tags; none affected today); songs/ listing capped at 1000 files; --template lists github/; docs `secret put` lacks --config. pytest tests/ 100, node 18
 
 ## 2026-12-05 — Liturgia himnos vs LH CEE (report only) + "Tarde te amé"
 - `scratch/etf_himnos.py` compares every `himno*.md` with the ETF hymn text (reuses etf_compare/cee_compare). Report: `scratch/liturgia/himnos-lh-cee.html`. `scratch/etf_fetch_more.py <dates>` cached Advent/Lent/OL/Completas pages.

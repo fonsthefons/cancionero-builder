@@ -216,10 +216,16 @@ def sync_book(book, log=print):
     root = book.root
     if not (root / ".git").exists() or not run(["git", "remote"], cwd=root, capture=True):
         return
+    try:  # local commits from a rejected push: uncommit them (edits stay staged) so the rebase can't conflict
+        ahead = run(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=root, capture=True)
+    except CreateError:
+        ahead = "0"  # no upstream branch
+    if ahead != "0":
+        run(["git", "reset", "--soft", "@{u}"], cwd=root)
     # the build rewrites these anyway: dropping their local changes means they never conflict
     generated = run(["git", "ls-files", "--", *GENERATED], cwd=root, capture=True).split()
     if generated:
-        run(["git", "checkout", "--", *generated], cwd=root)
+        run(["git", "checkout", "HEAD", "--", *generated], cwd=root)
     before = run(["git", "rev-parse", "HEAD"], cwd=root, capture=True)
     try:
         run(["git", "pull", "--rebase", "--autostash", "-q"], cwd=root)

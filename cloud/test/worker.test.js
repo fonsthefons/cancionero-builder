@@ -27,9 +27,10 @@ async function jwt(claims = {}) {
   return `${head}.${body}.${b64url(sig)}`;
 }
 
-async function call(path, { token, method = "GET", body } = {}) {
+async function call(path, { token, method = "GET", body, type = "application/json" } = {}) {
   calls = [];
   const headers = token ? { "Cf-Access-Jwt-Assertion": token } : {};
+  if (body) headers["Content-Type"] = type;
   const r = await worker.fetch(new Request(`https://editor.example${path}`, { method, headers, body: body && JSON.stringify(body) }), env);
   return { status: r.status, data: await r.json() };
 }
@@ -62,6 +63,12 @@ test("a bad song path is rejected before GitHub is called", async () => {
   }
   const r = await call("/api/save", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", id: "../x", sha: "1", title: "T", body: "" } });
   assert.equal(r.status, 400);
+  assert.ok(!calls.some(c => c.url.includes("github")));
+});
+
+test("a save sent as a cross-site form (not JSON) is refused before GitHub is called", async () => {
+  const r = await call("/api/save", { token: await jwt(), method: "POST", type: "text/plain", body: { b: "cancionero-organo", title: "T", body: "" } });
+  assert.equal(r.status, 415);
   assert.ok(!calls.some(c => c.url.includes("github")));
 });
 
