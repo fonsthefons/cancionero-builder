@@ -91,6 +91,17 @@ def test_same_song_both_sides_stops_and_keeps_local_edit(repos):
     assert "from the mac" in (book.root / "songs" / "a.md").read_text(encoding="utf-8")
 
 
+def test_rejected_push_then_action_commit_still_publishes(repos):
+    book, other = repos
+    edit(book.root / "songs" / "a.md", "la la la", "from the mac")
+    build_book(book)
+    git(book.root, "commit", "-qam", "local commit, push rejected")
+    push_from_other(other, "b.md", "from the phone")  # both sides changed index.html/sw.js
+    assert publish_book(book, message="Update A", log=quiet)
+    assert "from the mac" in git(book.root, "show", "origin/main:songs/a.md")
+    assert "from the phone" in git(book.root, "show", "origin/main:songs/b.md")
+
+
 def test_no_remote_no_pull(scratch, monkeypatch):
     book = write_book(scratch / "book", songs={"a": SONG.format(title="A", extra="")})
     git(book.root, "init", "-q", "-b", "main")

@@ -181,6 +181,8 @@ async function api(request, env, url) {
     return { id: q.get("id"), sha: file.sha, ...readSong(text) };
   }
   if (request.method === "POST" && url.pathname === "/api/save") {
+    // a cross-site form can't send application/json without a CORS preflight, which we never answer
+    if (!(request.headers.get("Content-Type") || "").startsWith("application/json")) throw new HttpError(415, "send JSON");
     const input = await request.json().catch(() => null);
     if (!input || typeof input !== "object") throw new HttpError(400, "send JSON");
     return save(env, input);

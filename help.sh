@@ -58,5 +58,9 @@ Setup and checks
   .venv/bin/python tests/browser/ui_check.py ../hymn_books/cancionero
       check a built page in Chromium and WebKit (phone, iPad, laptop)
 
+Online editor (Cloudflare Worker)
+  npx --prefix cloud wrangler deploy --config cloud/wrangler.toml
+      deploy it; one-time setup (login, token, Access) in docs/online-editor.md
+
 More: README.md (how it works), to_check_in_case_of_failure.md (what to do when it breaks).
 EOF
