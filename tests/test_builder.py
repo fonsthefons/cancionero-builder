@@ -3,6 +3,7 @@
     .venv/bin/python -m pytest tests
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -84,6 +85,19 @@ def test_free_tags(tmp_path):
     assert html.index('id="tag-misa-entrada"') < html.index('id="tag-misa-comunion"')
     assert "Pasión (pasion)" in result.new_tags[0] or any("Pasión" in t for t in result.new_tags)
     assert (tmp_path / "sw.js").exists() and (tmp_path / "icon-512.png").exists()
+
+
+def test_song_list_for_the_online_editor(tmp_path):
+    book = write_book(tmp_path, settings="title: T\ndefault_author: Kiko\n", songs={
+        "a": SONG.format(title="Canción", extra="autor: Kiko\n"),
+        "b": SONG.format(title="Dos", extra="autor: Otro\n"),
+    })
+    build_book(book)
+    listing = json.loads((tmp_path / "songs.json").read_text(encoding="utf-8"))
+    assert sorted(listing, key=lambda s: s["id"]) == [
+        {"id": "a", "title": "Canción", "autor": ""},  # the book's own author, as the page shows it
+        {"id": "b", "title": "Dos", "autor": "Otro"},
+    ]
 
 
 def test_sw_cache_follows_icons(tmp_path):
