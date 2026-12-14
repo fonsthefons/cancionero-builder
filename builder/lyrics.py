@@ -202,6 +202,12 @@ def split_verses(body):
     return verses
 
 
+def lyric_rows(body):
+    """(lines, verses) that lyrics_html shows: what the page's size hint counts."""
+    verses = [[raw for raw, _ in verse if clean_line(raw).strip()] for verse in split_verses(body.strip("\n"))]
+    return sum(map(len, verses)), sum(1 for verse in verses if verse)
+
+
 def lyrics_html(body):
     # Only trim blank lines around the body: the first line's indentation
     # (e.g. a chord placed mid-line) must be kept.

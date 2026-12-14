@@ -9,8 +9,21 @@
 
 document.documentElement.style.overflowAnchor = "none";
 const songHeights = new WeakMap();
+let lastScrollY = scrollY;
+let lastHeight = 0;
+addEventListener("scroll", () => {
+    // Not when the page got shorter under the view (WebKit sends that before the observer).
+    const height = document.documentElement.scrollHeight;
+    if (height >= lastHeight || scrollY < height - innerHeight - 1) lastScrollY = scrollY;
+    lastHeight = height;
+}, { passive: true });
 
 const songResizes = new ResizeObserver((entries) => {
+    // When the page gets much shorter (2 columns), the browser has already pulled
+    // the view up to the page's new end: work from where the reader was. Only then,
+    // as during an iPhone fling scrollY runs ahead of the last scroll event.
+    const atEnd = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+    const base = atEnd ? lastScrollY : scrollY;
     let shift = 0;
     let moved = 0; // how far earlier songs of this batch moved this one (entries are in page order)
     for (const entry of entries) {
@@ -19,11 +32,11 @@ const songResizes = new ResizeObserver((entries) => {
         songHeights.set(entry.target, height);
         if (old === undefined) continue;
         // Songs that ended above the middle of the screen (before resizing) push the rest down.
-        const top = entry.target.getBoundingClientRect().top - moved;
+        const top = entry.target.getBoundingClientRect().top + scrollY - base - moved;
         if (top < 0 && top + old < window.innerHeight / 2) shift += height - old;
         moved += height - old;
     }
-    if (shift) window.scrollBy(0, shift);
+    if (shift || base !== scrollY) window.scrollTo(0, base + shift);
 });
 
 document.querySelectorAll(".song").forEach((song) => songResizes.observe(song));

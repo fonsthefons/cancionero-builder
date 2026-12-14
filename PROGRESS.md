@@ -1,5 +1,44 @@
 # Progress
 
+## 2026-12-14 — pagano: measured (no code changed, branch perf/pagano-measure)
+
+`scratch/pagano_measure.py <book> [runs]` (Playwright, headless; WebKit phone/iPad,
+Chromium phone / phone with CPU 4x slower / laptop). Raw numbers: `scratch/pagano_measure.json`.
+pagano = 387 songs, 2.6 MB, 46k elements (100k DOM nodes with text), page 394,000 px tall.
+- Load: WebKit ~0.35 s to ready, Chromium 0.12 s (0.53 s at 4x slower CPU, two long tasks 77/144 ms).
+- Memory (all browser processes, minus a blank page): WebKit 173 MB after load, 240 MB after
+  scrolling the whole book; Chromium 92 -> 305 MB. JS heap only 3 MB, 27 event listeners.
+  hakuna (126 songs) for comparison: WebKit 94 -> 116, Chromium 72 -> 162.
+- Taps: all ~1 frame in Chromium. WebKit book-wide actions: A+ 180 ms, 2 columns 165 ms,
+  hide chords 75 ms (hakuna: 95/52/20); search, jump, transpose, menu ~1 frame.
+- Fast fling over the whole book: smooth everywhere (WebKit worst frame 34-57 ms).
+- Jumps (same every run): scrolling up from song 201 in 400 px steps, WebKit jumps
+  1,160-1,330 px in 2-4 of 60 steps (hakuna too: not a size problem; content-visibility's
+  900 px guess + scroll-anchor.js). A+ loses the song in WebKit phone (lands on 184);
+  2 columns loses it in Chromium phone and WebKit iPad. Chromium never jumps on scroll.
+- Not reproduced: a crash. Headless on a Mac, not a real phone (GPU memory not counted).
+
+### Size hints (user chose this first; pagano only)
+- `scratch/jump_experiment.py`: exact heights as hints cut WebKit's scroll-up jumps from
+  1,900 to 32 px; native anchoring (scroll-anchor.js off) did not help, Chromium got worse.
+- `scratch/height_model.py`: lyrics height = font x (1.3 x lines + 2.2 x verses), within 4 px.
+- book.yaml `size_hints` (builder/book.py), `lyric_rows` (builder/lyrics.py), `song_html`
+  adds class `sized` + `--lines/--verses` (builder/render.py), `.song.sized`
+  contain-intrinsic-height formula + `.songs` container (web/styles.css). No "auto": a
+  remembered height goes stale after A+ / 2 columns.
+- `scratch/hint_accuracy.py`: guess error median 0-19 px (900 px guess: 400-1,900).
+- scroll-anchor.js: 2 columns lost the song because the page got shorter than the view
+  and the browser pulled it up before the observer ran (WebKit even sent that scroll
+  first); now measures from the reader's last own scroll position when at the page end.
+- Result (`jump_experiment.py ... now`): WebKit phone worst scroll jump 1,897 -> 24 px,
+  iPad 1,515 -> 1; 2 columns keeps the song on phone (WebKit and Chromium) and iPad.
+- Speed/memory (`pagano_measure.py` on the scratch build): unchanged (WebKit A+ 180 ms,
+  2 columns 173); after the whole-book fling, WebKit A+ now keeps the song (was lost).
+- Tests: pytest 108 pass (new `test_size_hints`); ui_check 377/377 on scratch pagano
+  with and without size_hints.
+- Not done: pagano's own book.yaml (needs the user's OK: publishes the live site).
+  Not tried on a real phone.
+
 ## Plan: online-editor (2026-12-07)
 Goal: Add or edit a song from a phone or another laptop (Mac off) and have the book's site rebuild and publish
 itself. Out of scope: import features (fetch/search/paste cleaning/links), melody/tab/semitono editing, deleting
