@@ -1,7 +1,8 @@
 # Progress
 
-## 2026-12-14 — one-song view built (branch feature/one-song-view, not committed)
-- book.yaml `one_song_view: true` adds `web/js/one-song.js` (last); off by default, pagano not switched on yet.
+## 2026-12-14 — one-song view live on pagano (PR #110; pagano PR #3)
+- book.yaml `one_song_view: true` adds `web/js/one-song.js` (last); off by default, on in pagano only.
+- CI build passed; `scratch/one_song_check.py` on the built pagano page: no errors.
 - `tests/browser/one_song_check.py` (Chromium + WebKit) all pass; pytest 109 pass; scratch copy of pagano
   (`scratch/pagano-one-song`, `scratch/build_one_song.py`) passes `scratch/one_song_check.py`.
 - Review fixes: autoscroll in screen order; position kept on A+ / columns / chords / reset (guard in
