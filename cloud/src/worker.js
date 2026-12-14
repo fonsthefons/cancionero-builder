@@ -70,30 +70,48 @@ async function githubJson(env, path, init) {
 
 const graphql = (env, query, variables) => githubJson(env, "/graphql", { method: "POST", body: JSON.stringify({ query, variables }) });
 
-// book.yaml, tags.yaml and every song's text at commit `rev` in one GraphQL request (the REST trees API has no file texts)
-const BOOK_QUERY = `query($owner: String!, $name: String!, $book: String!, $tags: String!, $songs: String!) {
-  repository(owner: $owner, name: $name) {
-  book: object(expression: $book) { ... on Blob { text } }
-  tags: object(expression: $tags) { ... on Blob { text } }
-  songs: object(expression: $songs) { ... on Tree { entries { name oid object { ... on Blob { text } } } } } } }`;
-
-async function readBook(env, b, rev = "HEAD") {
-  const data = await graphql(env, BOOK_QUERY,
-    { owner: env.OWNER, name: b, book: `${rev}:book.yaml`, tags: `${rev}:tags.yaml`, songs: `${rev}:songs` });
-  const repo = data.data?.repository;
+// One GraphQL request at commit `rev`: book.yaml, tags.yaml and the other files asked for ({alias: path}),
+// plus, if `tree`, the songs/ entries (`tree` is their fields, e.g. "name oid"). The REST trees API has no file texts.
+async function readFiles(env, b, rev, files = {}, tree = "") {
+  const blobs = { book: "book.yaml", tags: "tags.yaml", ...files };
+  const vars = Object.fromEntries(Object.entries(blobs).map(([alias, path]) => [alias, `${rev}:${path}`]));
+  const query = `query($owner: String!, $name: String!${Object.keys(vars).map(a => `, $${a}: String!`).join("")}${tree ? ", $songs: String!" : ""}) {
+    repository(owner: $owner, name: $name) {
+    ${Object.keys(vars).map(a => `${a}: object(expression: $${a}) { ... on Blob { oid text } }`).join("\n")}
+    ${tree ? `songs: object(expression: $songs) { ... on Tree { entries { ${tree} } } }` : ""} } }`;
+  const repo = (await graphql(env, query, { owner: env.OWNER, name: b, ...vars, ...(tree && { songs: `${rev}:songs` }) })).data?.repository;
   if (!repo?.book) throw new HttpError(404, `${b} has no book.yaml`);
-  const songs = [];
-  for (const entry of repo.songs?.entries || []) {
-    if (!entry.name.endsWith(".md") || !entry.object?.text) continue;
-    try {
-      const { meta } = splitFrontmatter(entry.object.text);
-      songs.push({ id: entry.name.slice(0, -3), title: String(meta.title ?? "").trim(), autor: String(meta.autor ?? "").trim() });
-    } catch { /* unreadable song: left out, as book_songs does */ }
+  return repo;
+}
+
+// The song list comes from songs.json, which each book's build writes (builder/build.py song_list)
+async function bookList(env, b) {
+  let repo = await readFiles(env, b, "HEAD", { list: "songs.json" }), songs;
+  try {
+    songs = JSON.parse(repo.list.text);
+  } catch {
+    // shortcut: a book not built since songs.json came in is read song by song; drop once every book has songs.json
+    repo = await readFiles(env, b, "HEAD", {}, "name object { ... on Blob { text } }");
+    songs = [];
+    for (const entry of repo.songs?.entries || []) {
+      if (!entry.name.endsWith(".md") || !entry.object?.text) continue;
+      try {
+        const { meta } = splitFrontmatter(entry.object.text);
+        songs.push({ id: entry.name.slice(0, -3), title: String(meta.title ?? "").trim(), autor: String(meta.autor ?? "").trim() });
+      } catch { /* unreadable song: left out, as book_songs does */ }
+    }
   }
   songs.sort((a, b) => a.title.localeCompare(b.title, "es"));
-  // file name -> {oid, text}: every name in songs/ (the contents API stops at 1000)
-  const files = new Map((repo.songs?.entries || []).map(entry => [entry.name, { oid: entry.oid, text: entry.object?.text }]));
-  return { ...bookInfo(repo.book.text, repo.tags?.text), songs, files };
+  return { ...bookInfo(repo.book.text, repo.tags?.text), songs };
+}
+
+// What a push needs at commit `rev`: every name in songs/ (for free names; the contents API stops at 1000)
+// with its git id, and the texts of only the songs being edited. files: name -> {oid, text?}
+async function bookForPush(env, b, rev, ids) {
+  const repo = await readFiles(env, b, rev, Object.fromEntries(ids.map((id, i) => [`s${i}`, songPath(id)])), "name oid");
+  const files = new Map((repo.songs?.entries || []).map(entry => [entry.name, { oid: entry.oid }]));
+  ids.forEach((id, i) => { if (files.has(`${id}.md`)) files.get(`${id}.md`).text = repo[`s${i}`]?.text; });
+  return { ...bookInfo(repo.book.text, repo.tags?.text), files };
 }
 
 const HEAD_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
@@ -112,17 +130,8 @@ function songPath(id) {
 }
 
 // One song plus the book's tag choices in one small GraphQL request (no other song texts)
-const SONG_QUERY = `query($owner: String!, $name: String!, $book: String!, $tags: String!, $song: String!) {
-  repository(owner: $owner, name: $name) {
-  book: object(expression: $book) { ... on Blob { text } }
-  tags: object(expression: $tags) { ... on Blob { text } }
-  song: object(expression: $song) { ... on Blob { oid text } } } }`;
-
 async function getSong(env, b, id) {
-  const path = songPath(id);
-  const repo = (await graphql(env, SONG_QUERY,
-    { owner: env.OWNER, name: b, book: "HEAD:book.yaml", tags: "HEAD:tags.yaml", song: `HEAD:${path}` })).data?.repository;
-  if (!repo?.book) throw new HttpError(404, `${b} has no book.yaml`);
+  const repo = await readFiles(env, b, "HEAD", { song: songPath(id) });
   if (typeof repo.song?.text !== "string") throw new HttpError(404, "no such song");
   return { id, sha: repo.song.oid, ...readSong(repo.song.text, bookInfo(repo.book.text, repo.tags?.text).choices) };
 }
@@ -190,7 +199,7 @@ async function push(env, input) {
 
   const head = (await graphql(env, HEAD_QUERY, { owner: env.OWNER, name: b })).data?.repository?.defaultBranchRef;
   if (!head) throw new HttpError(404, `${b} has no branch`);
-  const book = await readBook(env, b, head.target.oid); // the songs as they are in the commit we build on
+  const book = await bookForPush(env, b, head.target.oid, ids); // the songs as they are in the commit we build on
   const today = new Date().toISOString().slice(0, 10);
   const texts = songs.map(f => [f.id ? "Update" : "Add", songText(book, f, today)]);
 
@@ -215,8 +224,7 @@ async function api(request, env, url) {
     return { books: String(env.BOOKS || "").split(",").map(s => s.trim()).filter(Boolean) };
   }
   if (request.method === "GET" && url.pathname === "/api/book") {
-    const { files, ...book } = await readBook(env, checkBook(env, q.get("b")));
-    return book;
+    return bookList(env, checkBook(env, q.get("b")));
   }
   if (request.method === "GET" && url.pathname === "/api/song") {
     const b = checkBook(env, q.get("b"));

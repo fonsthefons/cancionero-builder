@@ -36,8 +36,10 @@ One Push in the online editor (any number of kept songs, up to 50, in one commit
 
 ## Workers CPU (online editor, `cloud/`)
 
-`/api/book` (and every save) reads the whole book in one GraphQL call and parses each song's header
-(`readBook` in `cloud/src/worker.js`). Measured on a Mac with `node cloud/tools/book_cpu.mjs`:
+`/api/book` reads `songs.json` (id, title, autor of every song), which each book's build writes
+(`song_list` in `builder/build.py`); a push reads only the names in `songs/` and the songs it changes.
+Only a book built before songs.json existed still falls back to reading every song and parsing each
+song's header (`bookList` in `cloud/src/worker.js`). That fallback, measured on a Mac with `node cloud/tools/book_cpu.mjs`:
 
 | Book | Songs | Header parsing |
 |---|---|---|
@@ -51,8 +53,7 @@ Unpacking GitHub's reply (≈ 1 MB for pagano) comes on top. Cloudflare's machin
 
 - Symptom: opening or saving a big book fails with "Error 1102" (CPU limit exceeded).
 - Check: re-run `node cloud/tools/book_cpu.mjs`; Cloudflare dashboard → Workers → the editor → Metrics (CPU time).
-- Fix: Workers Paid ($5/month, 30 s CPU), or keep a song list (id, title, autor) in the book repo so the
-  Worker stops fetching every song.
+- Fix: check the book has `songs.json` (run its Build action once); otherwise Workers Paid ($5/month, 30 s CPU).
 
 ## Other failures that look like limits
 

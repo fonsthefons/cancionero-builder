@@ -90,7 +90,12 @@ function fakeGithub(entries, { refStatus = 200 } = {}) {
       if (body.query.includes("defaultBranchRef")) {
         return Response.json({ data: { repository: { defaultBranchRef: { name: "main", target: { oid: "c1", tree: { oid: "t1" } } } } } });
       }
-      return Response.json({ data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries } } } });
+      // songs/ names and ids; texts only for the songs asked for (s0, s1, …)
+      const repository = { book: { text: "title: Órgano\n" }, tags: null, songs: { entries: entries.map(({ name, oid }) => ({ name, oid })) } };
+      for (const [alias, expression] of Object.entries(body.variables).filter(([a]) => /^s\d+$/.test(a))) {
+        repository[alias] = entries.find(e => expression === `c1:songs/${e.name}`)?.object ?? null;
+      }
+      return Response.json({ data: { repository } });
     }
     if (String(url).startsWith(REPO)) {
       sent.push({ url, method: init.method, body });
@@ -155,6 +160,26 @@ test("a branch that moved during the push is not overwritten: 409", async () => 
   } finally {
     gh.restore();
   }
+});
+
+test("the book list comes from songs.json in one request; a book without it is read song by song", async () => {
+  github = {
+    "POST https://api.github.com/graphql": { data: { repository: {
+      book: { text: "title: Órgano\n" }, tags: null, list: { text: '[{"id": "b", "title": "Beta", "autor": ""},\n{"id": "a", "title": "Álamo", "autor": "X"}]\n' },
+    } } },
+  };
+  let r = await call("/api/book?b=cancionero-organo", { token: await jwt() });
+  assert.deepEqual(r.data.songs.map(s => s.id), ["a", "b"]);
+  assert.equal(calls.filter(c => c.url.includes("github")).length, 1);
+
+  github = {
+    "POST https://api.github.com/graphql": { data: { repository: {
+      book: { text: "title: Órgano\n" }, tags: null, list: null,
+      songs: { entries: [{ name: "x.md", object: { text: "---\ntitle: Equis\n---\n" } }] },
+    } } },
+  };
+  r = await call("/api/book?b=cancionero-organo", { token: await jwt() });
+  assert.deepEqual(r.data.songs, [{ id: "x", title: "Equis", autor: "" }]);
 });
 
 test("opening a song is one small GitHub request: the song and the tag files, no other songs", async () => {

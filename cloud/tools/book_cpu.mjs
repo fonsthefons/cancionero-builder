@@ -1,4 +1,4 @@
-// CPU the Worker's readBook spends parsing each book's song headers (Workers Free: 10 ms per request).
+// CPU the Worker's bookList fallback (a book without songs.json) spends parsing each book's song headers (Workers Free: 10 ms per request).
 // Run: node cloud/tools/book_cpu.mjs   (reads the local clones in ../hymn_books). See docs/limits.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { splitFrontmatter } from "../src/song.js";

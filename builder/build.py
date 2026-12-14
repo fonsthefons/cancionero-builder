@@ -114,6 +114,12 @@ def manifest(book):
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
+def song_list(songs):
+    """songs.json: id, title, autor of every song, for the online editor's list (one GitHub read, not every song)."""
+    rows = [json.dumps({"id": s.id, "title": s.title, "autor": s.autor or ""}, ensure_ascii=False) for s in songs]
+    return "[\n" + ",\n".join(rows) + "\n]\n"  # one song per line: small git diffs
+
+
 def write_if_changed(path, text):
     """Write only when the content differs, so git sees no change otherwise."""
     if not path.exists() or path.read_text(encoding="utf-8") != text:
@@ -121,12 +127,13 @@ def write_if_changed(path, text):
 
 
 def build_book(book, web_dir=WEB_DIR):
-    """Write the book's index.html, sw.js and manifest. Raises SongError."""
+    """Write the book's index.html, songs.json, sw.js and manifest. Raises SongError."""
     songs, taxonomy = load_book_songs(book)
     keys_added = add_song_keys(book, songs)
     horas = load_horas(book.horas_file)
     html = render_book(book, songs, taxonomy.group(songs), web_dir, horas and fill(horas, songs))
     write_if_changed(book.root / "index.html", html)  # must stay at the root for GitHub Pages
+    write_if_changed(book.root / "songs.json", song_list(songs))
 
     write_if_changed(book.root / "manifest.webmanifest", manifest(book))
     for icon in ICONS:
