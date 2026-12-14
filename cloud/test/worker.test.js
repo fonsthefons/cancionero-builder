@@ -156,3 +156,16 @@ test("a branch that moved during the push is not overwritten: 409", async () => 
     gh.restore();
   }
 });
+
+test("opening a song is one small GitHub request: the song and the tag files, no other songs", async () => {
+  github = {
+    "POST https://api.github.com/graphql": { data: { repository: {
+      book: { text: "title: Órgano\n" }, tags: { text: "misa:\n  subtags:\n    entrada: Entrada\n" },
+      song: { oid: "s1", text: '---\ntitle: X\nlink: "https://youtu.be/a"\nsong_tags:\n  misa: [entrada]\n---\n\nla\n' },
+    } } },
+  };
+  const r = await call("/api/song?b=cancionero-organo&id=x", { token: await jwt() });
+  assert.equal(r.status, 200);
+  assert.deepEqual({ ...r.data, body: undefined }, { id: "x", sha: "s1", title: "X", autor: "", capo: "", link: "https://youtu.be/a", tags: { misa: ["entrada"] }, body: undefined });
+  assert.equal(calls.filter(c => c.url.includes("github")).length, 1);
+});
