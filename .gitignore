@@ -11,3 +11,6 @@ scratch/
 organo
 cloud/node_modules/
 cloud/.wrangler/
+# personal Spotify library
+docs/list_of_spotify_links.txt
+docs/spotify_songs.json
