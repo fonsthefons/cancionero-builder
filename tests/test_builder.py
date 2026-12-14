@@ -135,6 +135,16 @@ def test_book_settings(tmp_path):
     assert '"storagePrefix": "y."' in html
 
 
+def test_size_hints(tmp_path):
+    # Lines shown (blank and ** lines don't count) and verses, for the CSS height guess.
+    song = {"a": SONG.format(title="Uno", extra="") + "\n**\nC\nla\n**\n\n\nD\n"}
+    build_book(write_book(tmp_path / "off", songs=song))
+    assert 'class="song sized"' not in (tmp_path / "off" / "index.html").read_text(encoding="utf-8")
+    build_book(write_book(tmp_path / "on", settings="title: T\nsize_hints: true\n", songs=song))
+    html = (tmp_path / "on" / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<article class="song sized" [^>]*style="--chars: \d+; --lines: 5; --verses: 3"', html)
+
+
 def test_progress_setting(tmp_path):
     with pytest.raises(BookError, match="progress must be true or false"):
         write_book(tmp_path / "x", settings="title: T\nprogress: yes please\n")

@@ -11,7 +11,7 @@ from html import escape
 from pathlib import Path
 
 from .horas import default_session_songs, part_list
-from .lyrics import is_chord_line, lyrics_columns, lyrics_html
+from .lyrics import is_chord_line, lyric_rows, lyrics_columns, lyrics_html
 from .text import slug
 
 PLACEHOLDER_RE = re.compile(r"{{\s*(\w+)\s*}}")
@@ -275,8 +275,9 @@ PSALM_HTML = ('<button class="formula-pick" data-action="formula-pick">Choose f�
               '<div class="psalm-formula"></div>\n')
 
 
-def song_html(song, controls, psalm=False, pills=None):
+def song_html(song, controls, psalm=False, pills=None, sized=False):
     # --chars (widest line) lets CSS size the lyrics so every line fits the screen.
+    # sized (book.yaml size_hints): --lines/--verses let CSS guess an off-screen song's height.
     # data-title / data-autor: plain values for the session list and search.
     # psalm: a fórmula picker, and room for the chosen fórmula (web/js/formula.js).
     # A psalm's play button shows only with a fórmula (CSS .song:has(.melody)).
@@ -289,9 +290,13 @@ def song_html(song, controls, psalm=False, pills=None):
         autor += f" data-semitono='{escape(json.dumps(data, ensure_ascii=False))}'"
     if song.melody or psalm:
         controls = with_play(controls)
+    size = ""
+    if sized:
+        lines, verses = lyric_rows(song.body)
+        size = f"; --lines: {lines}; --verses: {verses}"
     return (
-        f'<article class="song" id="{song.anchor}" data-title="{escape(song.title)}"{autor} '
-        f'style="--chars: {lyrics_columns(song.body)}">\n'
+        f'<article class="song{" sized" if sized else ""}" id="{song.anchor}" data-title="{escape(song.title)}"{autor} '
+        f'style="--chars: {lyrics_columns(song.body)}{size}">\n'
         f"<h3>{escape(song_label(song))}</h3>\n"
         f"{song_meta_html(song)}\n"
         f"{pills_html(song, pills) if pills else ''}"
@@ -401,6 +406,6 @@ def render_book(book, songs, groups, web_dir, horas=None):
             + tag_index_html(listed, book.fold_tags, book.fold_subtags),
             "all_songs": collapsible("all-songs", "h2", "All Songs", song_list(songs), "tag-index",
                                      is_open=not book.fold_all_songs),
-            "songs": "\n".join(song_html(song, controls, id(song) in psalms, pills) for song in songs),
+            "songs": "\n".join(song_html(song, controls, id(song) in psalms, pills, book.size_hints) for song in songs),
         },
     )

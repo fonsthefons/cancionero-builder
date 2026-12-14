@@ -150,6 +150,10 @@ subtags under it in lighter tones of the tag's colour. The text is the label; `p
 label (`Pasión`). `tags.yaml` only sets labels and order; the build lists tags it doesn't
 know. With `strict_tags: true` every tag must be in `tags.yaml`.
 
+**Big books**: `size_hints: true` gives each song not yet on screen a height worked out
+from its lines, instead of a flat guess, so Safari no longer jumps a screen while
+scrolling up (measured on pagano: worst jump 1,900 px -> 24 px).
+
 ## Liturgia de las Horas (`horas.yaml`)
 
 A book with a `horas.yaml` shows that tree first in its contents, before the tags. A

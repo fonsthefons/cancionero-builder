@@ -686,6 +686,30 @@ body.drawer-open {
     border-radius: 4px;
 }
 
+/* book.yaml size_hints: a skipped song's height from the build's --lines and
+   --verses, with the font size worked out as in .lyrics below. 900px is off by
+   ~450px a song on phones and Safari jumped a screen as songs rendered. No
+   "auto": a remembered height goes stale after A+ or 2 columns. --head: title,
+   buttons and padding (measured median). 100cqi: the song list's width. */
+.songs:has(> .sized) {
+    container-type: inline-size;
+}
+
+.song.sized {
+    --head: 240px;
+    --pad-x: 16px;
+    contain-intrinsic-height: calc(var(--head)
+        + min((100cqi - 2 * var(--pad-x) - (var(--cols) - 1) * var(--col-gap)) / ((var(--chars) + 1) * 0.6) / var(--cols), var(--max-lyrics-size))
+        * var(--text-scale) * var(--song-scale, 1) * (1.3 * var(--lines) + 2.2 * var(--verses)) / var(--cols));
+}
+
+@media (min-width: 700px) {
+    .song.sized {
+        --head: 130px;
+        --pad-x: 40px;
+    }
+}
+
 .song h3 {
     margin: 0 0 6px;
     font-size: 1.2rem;
