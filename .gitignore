@@ -14,3 +14,4 @@ cloud/.wrangler/
 # personal Spotify library
 docs/list_of_spotify_links.txt
 docs/spotify_songs.json
+docs/spotify_song_links_final.json
