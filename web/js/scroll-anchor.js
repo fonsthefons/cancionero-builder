@@ -11,10 +11,21 @@ document.documentElement.style.overflowAnchor = "none";
 const songHeights = new WeakMap();
 let lastScrollY = scrollY;
 let lastHeight = 0;
+let jumpAt = -Infinity;
+let draggingUntil = 0;
 addEventListener("scroll", () => {
     // Not when the page got shorter under the view (WebKit sends that before the observer).
     const height = document.documentElement.scrollHeight;
-    if (height >= lastHeight || scrollY < height - innerHeight - 1) lastScrollY = scrollY;
+    if (height >= lastHeight || scrollY < height - innerHeight - 1) {
+        // Jumps of over a screen back to back: the scrollbar is being dragged. Moving the
+        // page then fights the drag (iOS stops it), so leave it alone. One jump (a link) is not.
+        if (Math.abs(scrollY - lastScrollY) > innerHeight) {
+            const now = performance.now();
+            if (now - jumpAt < 200) draggingUntil = now + 200;
+            jumpAt = now;
+        }
+        lastScrollY = scrollY;
+    }
     lastHeight = height;
 }, { passive: true });
 
@@ -36,7 +47,11 @@ const songResizes = new ResizeObserver((entries) => {
         if (top < 0 && top + old < window.innerHeight / 2) shift += height - old;
         moved += height - old;
     }
-    if (shift || base !== scrollY) window.scrollTo(0, base + shift);
+    if (performance.now() < draggingUntil) return;
+    if (shift || base !== scrollY) {
+        window.scrollTo(0, base + shift);
+        lastScrollY = scrollY; // our own move is not a jump
+    }
 });
 
 document.querySelectorAll(".song").forEach((song) => songResizes.observe(song));
