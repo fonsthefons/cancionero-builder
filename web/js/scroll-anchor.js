@@ -37,11 +37,12 @@ const songResizes = new ResizeObserver((entries) => {
     const base = atEnd ? lastScrollY : scrollY;
     let shift = 0;
     let moved = 0; // how far earlier songs of this batch moved this one (entries are in page order)
+    entries.sort((a, b) => a.target.style.order - b.target.style.order); // screen order in one-song.js
     for (const entry of entries) {
         const height = entry.borderBoxSize[0].blockSize;
         const old = songHeights.get(entry.target);
         songHeights.set(entry.target, height);
-        if (old === undefined) continue;
+        if (!old || !height) continue; // first seen, or appearing / disappearing (one-song.js)
         // Songs that ended above the middle of the screen (before resizing) push the rest down.
         const top = entry.target.getBoundingClientRect().top + scrollY - base - moved;
         if (top < 0 && top + old < window.innerHeight / 2) shift += height - old;

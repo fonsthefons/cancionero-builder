@@ -77,6 +77,9 @@ DEFAULTS = {
     # Off-screen songs get a height worked out from their lines (CSS .song.sized)
     # instead of a flat guess, so Safari jumps less when they come into view.
     "size_hints": False,
+    # Under the contents show only the tapped song and then the Sing Session's songs
+    # (web/js/one-song.js), for books so tall that iOS Safari crashes (pagano).
+    "one_song_view": False,
     # The book's web address, shown in its README (filled in when it is created).
     "url": None,
     # Psalm fórmulas: songs with one of `psalm_tags` (e.g. [salmos]) get a picker of the
@@ -180,7 +183,7 @@ def validate(settings):
         errors.append("formula_parts must be a list of horas.yaml parts such as [Himno]")
     if not isinstance(settings.get("formula_tag", ""), (str, type(None))):
         errors.append("formula_tag must be a tag id such as formulas")
-    for name in ("fold_tags", "fold_subtags", "fold_all_songs", "progress", "tag_pills", "song_keys", "notation_setting", "language_tags", "record_added", "strict_tags", "size_hints"):
+    for name in ("fold_tags", "fold_subtags", "fold_all_songs", "progress", "tag_pills", "song_keys", "notation_setting", "language_tags", "record_added", "strict_tags", "size_hints", "one_song_view"):
         if name in settings and not isinstance(settings[name], bool):
             errors.append(f"{name} must be true or false")
     return errors

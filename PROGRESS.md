@@ -1,5 +1,220 @@
 # Progress
 
+## 2026-12-14 — one-song view built (branch feature/one-song-view, not committed)
+- book.yaml `one_song_view: true` adds `web/js/one-song.js` (last); off by default, pagano not switched on yet.
+- `tests/browser/one_song_check.py` (Chromium + WebKit) all pass; pytest 109 pass; scratch copy of pagano
+  (`scratch/pagano-one-song`, `scratch/build_one_song.py`) passes `scratch/one_song_check.py`.
+- Review fixes: autoscroll in screen order; position kept on A+ / columns / chords / reset (guard in
+  `scroll-anchor.js`); anchor = pressed song or the one a third down; no scroll under the first-visit
+  tutorial. Scoped to pagano: a book with melodies would draw them wrong while hidden (not handled).
+- Not tried on the iPhone since the prototype.
+
+## 2026-12-14 — iPhone crash on status-bar tap (pagano): cause found, fix chosen (no builder code yet)
+- Cause: iOS Safari crashes running its scroll-to-top animation on a very tall page
+  (pagano ~730,000 px at 390 px wide). Height alone triggers it: same crash with no JS, no
+  CSS, and empty 1900 px boxes; 40 songs don't crash. Desktop is fine.
+- Rejected on the phone: catching the scroll and jumping to the top (still crashes); a
+  30-song sliding window (no crash, but flicks stop/jump). So the lazy-songs plan below,
+  with full-height placeholders, would still crash.
+- Chosen ("one-song view", tested OK on the user's iPhone): contents always on top; below
+  them only the tapped song, then the Sing Session's songs in session order; every other
+  song is `display:none` (still in the page, so the page's JS finds it). Page ~24k px.
+  scroll-anchor.js's `songResizes` must not run (a song appearing looked like a resize and
+  moved the page). Showing songs keeps the song being read in place on screen.
+- Prototype: `scratch/one_song_test.js`, check `scratch/one_song_check.py <page>`, page
+  builder `scratch/window_page.py <out> one_song_test.js o`. Older tests: `ios_top_variants.py`,
+  `window_test.js`, `window_check.py`, `status_bar_top.py`.
+- Temporary test pages in cancionero-pagano `test-scroll/` were published and then removed
+  (commit a4d434e).
+- Next: build it into the page for cancionero-pagano only (book.yaml option).
+
+## 2026-12-14 — scrollbar drag stutters / jumps up (branch fix/scrollbar-drag)
+- Cause: scroll-anchor.js moved the page while songs got their real height during a
+  scrollbar drag (iOS stops the drag on a programmatic scroll; shrinking 900 px guesses
+  pulled it up). Now: jumps of over a screen back to back = a drag, no anchoring then.
+- `scratch/drag_scrollbar.py <book>`: WebKit anchor moves during a drag 57/60 -> 0, 150/200 -> 0.
+  `jump_experiment.py ... now` unchanged (same numbers with and without the fix). pytest 108 pass.
+- Not tried on a real phone.
+
+## Plan: lazy-songs (2026-12-14)
+Goal: big books (pagano first, book.yaml `lazy_songs: true`) keep each song's text as data and
+only build the songs near the screen, so memory drops (~172 -> ~57 MB WebKit, measured on a
+10-song mock) and book-wide actions get fast (A+ 180 -> ~17 ms), without the scroll jumps
+virtualised lists usually have, on iPhone/iPad Safari, Android Chrome and laptops.
+Out of scope: other books (setting off by default); Firefox; browser find-in-page (Ctrl+F)
+finding songs that aren't built (user: the page's search box is enough); the online
+editor (`cloud/`, reads songs.json: unchanged); one-element-per-verse lyrics.
+Branch: feature/lazy-songs
+
+Design (decided with the user, from the research entry below):
+- Every song keeps an empty placeholder `<article class="song sized" id data-title data-autor
+  data-key style="--chars;--lines;--verses">` (~400 small elements), its height from the
+  size_hints formula (web/styles.css `.song.sized`) as a real `min-height`-style height while
+  empty. Ids, contents links, #hash jumps, session titles and per-song dataset settings
+  (chords/columns) keep working unchanged because the element always exists.
+- Song text lives once, as plain text (body, not HTML), in an inline
+  `<script type="application/json" id="song-data">`: one file, works from file:// (tests,
+  local preview) and offline as today. S3 measures inline vs a separate file; switch only if
+  the file saves > 5 MB in WebKit (then sw.js must cache it).
+- web/js builds a song's HTML from its text with a JS port of builder/lyrics.py (must give
+  byte-identical HTML: parity test). Measured: 10 songs built + laid out in 5-7 ms (WebKit),
+  3-15 ms (Chromium CPU 4x slower).
+- An IntersectionObserver (native, no scroll handlers) fills placeholders within ~2 screens
+  and empties those beyond ~6 screens. No scroll-position writes except scroll-anchor.js's
+  small corrections (estimates are within ~20 px). iOS: never set the scroll position during
+  a fling except through scroll-anchor.js (research: iOS stops momentum).
+- On fill, re-apply per-song state: transpose (songState), notation (renderChords), song
+  text size (--song-scale), session button, progress "done", melody, psalm fórmula.
+
+- [ ] S1 JS lyrics renderer with byte-for-byte parity
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: high
+  after: -
+  context: builder/lyrics.py (all: clean_line, is_chord_line, CHORD_RE, SEPARATOR_RE,
+    LABEL_RE, label_chords_html, lyric_line_html, pair_html, verse_html, split_verses,
+    lyrics_html, lyrics_columns, lyric_rows); builder/render.py:278-310 (song_html: the
+    article shell, meta, pills, controls, melody, psalm parts); cloud/test/rows.test.js +
+    scratch/rows_fixtures.py (the existing pattern: Python writes fixtures, node test compares)
+  do: New web/js/lyrics.js (loaded after core.js; scripts load sorted, see render.py:374-377)
+    with lyricsHtml(body) and lyricsColumns(body) giving exactly the Python output (JS regex
+    needs the `u` flag and lookbehind; NFC via String.normalize; expandtabs(2); escape like
+    html.escape quote=False). Add tests/test_lyrics_js.py: for every song in a fixture set
+    (the tests' songs + all songs of the 3 book repos if present, read-only) compare
+    lyrics_html(body) with `node tests/lyrics_parity.mjs` output (node loads web/js/lyrics.js).
+    Skip with a clear message if node is missing.
+  done: `.venv/bin/python -m pytest tests -q` -> all pass, test_lyrics_js covers >= 700 songs
+    with 0 differences
+  return: files, song count compared, any lyrics.py rule that was hard to port
+
+- [ ] S2 Build: lazy_songs setting, placeholders + song data
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: medium
+  after: -
+  context: builder/book.py:50-90,156-186 (DEFAULTS, validate: size_hints is the model);
+    builder/render.py:278-310,361-407 (song_html, render_book); web/styles.css:674-715
+    (.song, .song.sized formula); tests/test_builder.py:123-160 (test_book_settings,
+    test_size_hints pattern)
+  do: book.yaml `lazy_songs` (bool, default false; implies size_hints). When on: song_html
+    writes the empty placeholder (attributes and style as today, plus `data-lazy`, no
+    children), and render_book adds the inline JSON {anchor: {body, number, label (h3 text),
+    meta html, pills html, psalm, melody}} — everything the JS needs to build the same
+    article content as song_html does today (keep the article-inner HTML pieces that aren't
+    lyrics as small prebuilt strings; only lyrics are built from text). "</" escaped as in
+    book_json. CSS: `.song[data-lazy]:empty` gets `height` from the same calc as
+    contain-intrinsic-height. Off: output byte-identical to today (test it).
+  done: pytest all pass, incl. new test_lazy_songs (placeholder markup, data JSON parses,
+    off = identical HTML)
+  return: files, data JSON shape (one example entry), page size for scratch pagano
+
+- [ ] S3 Prototype: fill/empty songs, measure, phone test
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S1,S2
+  context: web/js/core.js:40-140 (songState, songSetting); web/js/transpose.js:170-233;
+    web/js/display.js; web/js/scroll-anchor.js (all); web/js/melody.js:225-257; facts in the
+    Design block above
+  do: New web/js/lazy-songs.js (no-op unless #song-data exists): IntersectionObserver
+    rootMargin ~200% fills (build inner HTML: shell pieces + lyricsHtml, then re-apply
+    transpose/notation/song scale/session/done/melody/fórmula through the existing functions,
+    refactoring their "restore on load" loops into a per-song function both paths call);
+    empties songs beyond ~600%. Keep scroll-anchor.js observing every article. Build a scratch
+    copy: rsync hymn_books/cancionero-pagano to scratch/books/pagano-lazy (excluding .git),
+    add `lazy_songs: true`, `cancionero.py build`. Measure with scratch/pagano_measure.py,
+    scratch/jump_experiment.py `now`, and a variant with the data as a separate file
+    (scratch only) to decide inline vs file.
+  done: pagano_measure on scratch/books/pagano-lazy: WebKit phone memory after load <= 90 MB,
+    A+ <= 40 ms, fast_scroll worst frame <= 50 ms, jumps worst <= 50 px, A+/2 columns keep
+    the song; no console errors
+  return: the numbers vs today's (PROGRESS 2026-12-14), inline-vs-file result, what broke
+
+- [ ] S4 Phone test (user)
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: inline
+  model: sonnet    effort: low
+  after: S3
+  context: -
+  do: Serve scratch/books/pagano-lazy on the Wi-Fi: `.venv/bin/python -m http.server 8000
+    --bind 0.0.0.0 --directory <abs path>` in the background; give the user
+    http://<Mac's LAN address>:8000/ (from `ipconfig getifaddr en0`). Ask the user to try on
+    iPhone/iPad/Android: fast flings up and down, jump from contents, A+, 2 columns,
+    transpose then scroll away and back. Record their findings here. Stop the server after.
+    If the user reports jumps, blank songs or stalls: fix in S3's files before S5.
+  done: user's findings recorded; no open blocker
+  return: findings, fixes made
+
+- [ ] S5 Every feature on a lazy book
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S4
+  context: web/js/search.js:1-60 (index built from the DOM); web/js/session.js (all);
+    web/js/print.js; web/js/slides.js:1-40; web/js/autoscroll.js:20-40; web/js/tutorial.js:60-80;
+    web/js/progress.js:25-60; web/js/formula.js:1-40,90-110; web/js/melody.js:160-257;
+    tests/browser/checks.js:1-20; tests/browser/ui_check.py:60-100 (skipped_song_checks)
+  do: Search index from #song-data (same fields/order as today; lyric lines as lyricText
+    gives them). Print / print session / slides / beforeprint: fill the needed songs (all, or
+    the session's) before reading or printing, empty again after. Autoscroll, tutorial,
+    progress, fórmula, melody: work with placeholders (fill before reading song content).
+    Browser checks: checks.js fills all songs first (as it already forces rendering); add
+    lazy checks to ui_check.py (placeholders count, songs fill near the screen and empty far
+    away, jump to song 300 shows it filled, transpose survives empty+refill, search finds a
+    lyric of an unbuilt song, print renders all).
+  done: `.venv/bin/python tests/browser/ui_check.py scratch/books/pagano-lazy` -> 0 failed;
+    same on scratch/books/pagano-plain (setting off) -> 0 failed; pytest all pass
+  return: files, check counts, anything still different from a normal book
+
+- [ ] S6 Review
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:reviewer
+  model: opus    effort: high
+  after: S5
+  context: `git diff main...feature/lazy-songs`
+  do: Review for: per-song state lost on empty/refill (transpose, session, done, fórmula),
+    scroll position writes during flings on iOS, data/escaping in the inline JSON, lazy
+    books' print and search completeness, off-by-default books unchanged.
+  done: findings list; every important one fixed and its check rerun
+  return: ranked findings and what was fixed
+
+- [ ] S7 Docs, merge, ask before publishing pagano
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: inline
+  model: sonnet    effort: low
+  after: S6
+  context: README.md (Big books paragraph), ARCHITECTURE.md (Build and Page JS lines)
+  do: README: `lazy_songs` (what it does, Ctrl+F limit). ARCHITECTURE: lyrics.js, lazy-songs.js,
+    the setting. Commit, PR, merge (repo git rules). Then ask the user before adding
+    `lazy_songs: true` to hymn_books/cancionero-pagano/book.yaml and `cancionero.py publish`
+    (it updates the live site).
+  done: PR merged; main pulled; user asked about publishing
+  return: PR link, user's answer
+
+Escalation: a failed step is retried once one level higher (low → medium → high, then
+sonnet → opus) with the failure in its brief; failing again, or no longer fitting the code, it
+goes under "Blocked" with the reason; continue with steps that don't depend on it.
+
+### Run log
+
+## 2026-12-14 — pagano: what a JSON / virtualised page would gain (research, no code changed)
+
+Memory = all test-browser processes minus about:blank, phone size (WebKit / Chromium).
+- Where it goes (`scratch/memory_floor.py`, `strip_parts.py`, `element_breakdown.py`): empty page
+  10/8 MB; today's full page 172/96. Lyric lines are 36.7k of 46k elements (controls 4.6k,
+  contents 1.6k). Graphics (3x vs 1x pixels) and CSS cost ~nothing.
+- 10 songs in the DOM, all 387 as data (`scratch/data_experiment.py`): no data 41/58 MB;
+  data as HTML strings inline JSON +44/+22, separate JSON file +39/+16, plain song text
+  file (built by JS) +16/+5, <template> per song +54/+21.
+- Building in JS is not noticeable: 10 songs in + layout 5-7 ms WebKit, 3-15 ms Chromium
+  with CPU 4x slower (a frame is 16 ms; scrolling adds 1-2 songs at a time).
+- Quick win without virtualising (`scratch/flat_lyrics.py`, rough): lyric lines as text in
+  the verse (white-space: pre), chord lines keep their element: <div> 35.8k -> 20.2k,
+  memory 172 -> 120 / 96 -> 81 MB.
+- Web: iOS ignores or stops momentum when scripts set the scroll position mid-fling, and
+  virtualisers jump when heights above the view change (TanStack, WebKit bugs 298514,
+  262287): heights known in advance (size_hints model) mean almost no corrections.
+
 ## 2026-12-14 — pagano: measured (no code changed, branch perf/pagano-measure)
 
 `scratch/pagano_measure.py <book> [runs]` (Playwright, headless; WebKit phone/iPad,
@@ -2094,6 +2309,13 @@ read as images; the text layer is OCR noise).
   (Python output, 4 cases). Edits change only title/autor/capo/song_tags lines.
 - `npm --prefix cloud install` (local), `npm --prefix cloud test` (17 pass), wrangler deploy --dry-run ok.
 - Not done: ACCESS_TEAM/ACCESS_AUD empty, GITHUB_TOKEN secret not set, not deployed.
+
+## 2026-12-14: one-time long-line split in cancionero-pagano
+
+- scratch/split_long_lines.py <songs dir> [--write]: lines over LONG_LINE (50) cut at a word; chords
+  from the cut on go down with the second part (as grid.js splitRow). Cut choice: after punctuation,
+  else after a chord word, else before a linking word (que, y, and, to…), else any word; near the middle.
+- Ran on pagano/songs: 286 songs changed (uncommitted). 16 lines left (tab staves, ---- rules, single words).
 
 ## Blocked
 

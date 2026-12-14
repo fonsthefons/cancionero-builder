@@ -87,6 +87,17 @@ def test_free_tags(tmp_path):
     assert (tmp_path / "sw.js").exists() and (tmp_path / "icon-512.png").exists()
 
 
+def test_one_song_view_script_only_when_on(tmp_path):
+    for name, setting, included in [("off", "", False), ("on", "one_song_view: true\n", True)]:
+        build_book(write_book(tmp_path / name, "title: Test\n" + setting, songs={"a": SONG.format(title="Uno", extra="")}))
+        html = (tmp_path / name / "index.html").read_text(encoding="utf-8")
+        assert ("// One-song view" in html) is included
+        if included:  # after every script it wraps
+            assert html.index("// One-song view") > html.index("function setSession(")
+    with pytest.raises(BookError, match="one_song_view"):
+        write_book(tmp_path / "bad", "title: Test\none_song_view: 1\n")
+
+
 def test_song_list_for_the_online_editor(tmp_path):
     book = write_book(tmp_path, settings="title: T\ndefault_author: Kiko\n", songs={
         "a": SONG.format(title="Canción", extra="autor: Kiko\n"),

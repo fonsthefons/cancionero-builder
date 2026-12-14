@@ -376,10 +376,12 @@ def render_book(book, songs, groups, web_dir, horas=None):
     melodies = any(song.melody for song in songs)
     psalms, formulas = formula_choices(book, groups, horas)
     # progress.js only in books with book.yaml progress: true.
-    skip = ({"core.js"} | (set() if melodies else {"melody.js"})
+    skip = ({"core.js", "one-song.js"} | (set() if melodies else {"melody.js"})
             | (set() if formulas else {"formula-core.js", "formula.js"})
             | (set() if book.progress else {"progress.js"}))
     scripts = [web / "js" / "core.js"] + sorted(p for p in (web / "js").glob("*.js") if p.name not in skip)
+    if book.one_song_view:  # last: it wraps what the other scripts set up
+        scripts.append(web / "js" / "one-song.js")
     if melodies:
         scripts.insert(0, web / "vendor" / "abcjs-basic-min.js")
     controls = read("song-controls.html").strip()
