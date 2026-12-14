@@ -41,6 +41,8 @@ button { font: inherit; background: var(--button-bg); color: var(--button-ink); 
 button.primary { background: var(--accent); color: var(--page); }
 .row { display: flex; gap: 0.5rem; margin: 0.4rem 0; }
 #songs button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; color: var(--ink); padding: 0.5rem 0.3rem; }
+#pending button:first-child { flex: 1; text-align: left; }
+#pending-box { border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; margin-bottom: 0.5rem; }
 #songs span { display: block; font-size: 0.8rem; color: var(--muted); }
 #tag-boxes label { display: inline-block; margin: 0.2rem 1rem 0.2rem 0; }
 #tag-boxes label.sub { margin-left: 1.2rem; }

@@ -1,9 +1,14 @@
 // Song editor page: book picker -> song list -> form. Talks only to /api (src/worker.js).
+// Kept songs wait in localStorage (per book) until Push sends them all as one commit.
 import { currentBody, redo, showBody, toggleText, undo } from "./grid.js";
 
 const $ =id => document.getElementById(id);
 let book = null; // /api/book answer + its name
-let song = null; // {id, sha} of the song open, null for a new one
+let song = null; // {key, id?, sha?} of the song open; no id for a new one
+let pending = []; // kept songs: {key, id?, sha?, title, autor, capo, link, tags, body}
+
+const pendingKey = () => `editor-pending:${book.name}`;
+const storePending = () => localStorage.setItem(pendingKey(), JSON.stringify(pending));
 
 async function api(path, init) {
   const r = await fetch(path, init);
@@ -32,13 +37,38 @@ async function loadBook() {
   status("Loading…");
   const name = $("book").value;
   book = { ...(await api(`/api/book?b=${encodeURIComponent(name)}`)), name };
+  pending = JSON.parse(localStorage.getItem(pendingKey()) || "[]");
   $("list").hidden = false;
   $("form").hidden = true;
   showSongs();
   status("");
 }
 
+function showPending() {
+  $("pending-box").hidden = !pending.length;
+  $("push").textContent = `Push ${pending.length} song${pending.length === 1 ? "" : "s"}`;
+  $("pending").replaceChildren(...pending.map(entry => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const open = document.createElement("button");
+    open.textContent = `${entry.id ? "" : "New: "}${entry.title}`;
+    open.onclick = () => { song = { key: entry.key, id: entry.id, sha: entry.sha }; showForm(entry); };
+    const drop = document.createElement("button");
+    drop.textContent = "✕";
+    drop.setAttribute("aria-label", `Drop the changes to ${entry.title}`);
+    drop.onclick = () => {
+      if (!confirm(`Drop your changes to "${entry.title}"?`)) return;
+      pending = pending.filter(p => p !== entry);
+      storePending();
+      showPending();
+    };
+    row.append(open, drop);
+    return row;
+  }));
+}
+
 function showSongs() {
+  showPending();
   const words = plain($("find").value).split(/\s+/).filter(Boolean);
   const found = book.songs.filter(s => words.every(w => plain(`${s.title} ${s.autor}`).includes(w)));
   $("songs").replaceChildren(...found.slice(0, 200).map(s => {
@@ -64,11 +94,12 @@ function tagBox(tag, sub, label, checked) {
 }
 
 function showForm(fields) {
-  $("form-title").textContent = song ? `Edit: ${fields.title}` : "New song";
+  $("form-title").textContent = song.id ? `Edit: ${fields.title}` : fields.title ? `New: ${fields.title}` : "New song";
   $("title").value = fields.title;
   $("autor").value = fields.autor;
   $("autor").placeholder = book.default_author || "";
   $("capo").value = fields.capo;
+  $("link").value = fields.link || "";
   showBody(fields.body);
   const has = (tag, sub) => (sub ? (fields.tags[tag] || []).includes(sub) : tag in fields.tags);
   const boxes = book.choices.map(c => tagBox(c.tag, c.sub, c.label, has(c.tag, c.sub)));
@@ -88,9 +119,14 @@ function showForm(fields) {
 }
 
 async function openSong(id) {
+  const kept = pending.find(p => p.id === id);
+  if (kept) {
+    song = { key: kept.key, id: kept.id, sha: kept.sha };
+    return showForm(kept);
+  }
   status("Loading…");
   const data = await api(`/api/song?b=${encodeURIComponent(book.name)}&id=${encodeURIComponent(id)}`);
-  song = { id: data.id, sha: data.sha };
+  song = { key: data.id, id: data.id, sha: data.sha };
   showForm(data);
 }
 
@@ -108,46 +144,66 @@ function chosenTags() {
   return tags;
 }
 
-async function save() {
+function backToList() {
+  $("form").hidden = true;
+  $("list").hidden = false;
+  showSongs();
+}
+
+// The form goes into the kept songs (replacing its earlier kept version); nothing is sent yet
+function keep() {
   if (!$("title").value.trim()) return status("The song needs a title.", true);
-  $("save").disabled = true;
-  status("Saving…");
+  const link = $("link").value.trim();
+  if (link && !/^https?:\/\/\S+$/.test(link)) return status("The link must be a web address (https://…).", true);
+  const entry = {
+    key: song.key, ...(song.id && { id: song.id, sha: song.sha }), title: $("title").value.trim(), autor: $("autor").value.trim(),
+    capo: $("capo").value.trim(), link, tags: chosenTags(), body: currentBody(),
+  };
+  const at = pending.findIndex(p => p.key === entry.key);
+  if (at < 0) pending.push(entry); else pending[at] = entry;
+  storePending();
+  backToList();
+  status(`Kept "${entry.title}". Push when you're done.`);
+}
+
+async function push() {
+  $("push").disabled = true;
+  status("Pushing…");
   try {
-    const sent = { title: $("title").value, autor: $("autor").value, capo: $("capo").value, tags: chosenTags(), body: currentBody() };
-    const done = await api("/api/save", {
+    const done = await api("/api/push", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ b: book.name, ...(song && { id: song.id, sha: song.sha }), ...sent }),
+      body: JSON.stringify({ b: book.name, songs: pending.map(({ key, ...fields }) => fields) }),
     });
-    const listed = book.songs.find(s => s.id === done.id);
-    if (listed) Object.assign(listed, { title: sent.title.trim(), autor: sent.autor.trim() });
-    else book.songs.push({ id: done.id, title: sent.title.trim(), autor: sent.autor.trim() });
-    song = { id: done.id, sha: done.sha };
-    $("form-title").textContent = `Edit: ${sent.title.trim()}`;
-    status("Saved: the site updates in about 2 minutes. ");
+    for (const s of done.saved) {
+      const listed = book.songs.find(x => x.id === s.id);
+      if (listed) Object.assign(listed, { title: s.title, autor: s.autor });
+      else book.songs.push({ id: s.id, title: s.title, autor: s.autor });
+    }
+    pending = [];
+    storePending();
+    showSongs();
+    status(`Pushed ${done.saved.length}: the site updates in about 2 minutes. `);
     const link = document.createElement("a");
     link.href = done.actions;
     link.target = "_blank";
     link.textContent = "See the build";
     $("status").append(link);
   } catch (e) {
-    status(`Not saved: ${e.message}`, true);
+    status(`Not pushed (your kept songs are still here): ${e.message}`, true);
   } finally {
-    $("save").disabled = false;
+    $("push").disabled = false;
   }
 }
 
 $("book").onchange = () => loadBook().catch(e => status(e.message, true));
 $("find").oninput = showSongs;
 $("new").onclick = () => {
-  song = null;
-  showForm({ title: "", autor: "", capo: "", tags: {}, body: "" });
+  song = { key: `new-${Date.now()}` };
+  showForm({ title: "", autor: "", capo: "", link: "", tags: {}, body: "" });
 };
-$("back").onclick = () => {
-  $("form").hidden = true;
-  $("list").hidden = false;
-  showSongs();
-};
-$("save").onclick = save;
+$("back").onclick = backToList;
+$("keep").onclick = keep;
+$("push").onclick = push;
 $("text-toggle").onclick = toggleText;
 $("undo").onclick = undo;
 $("redo").onclick = redo;

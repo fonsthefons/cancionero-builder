@@ -53,6 +53,7 @@ const fieldLines = {
   title: (book, f) => [`title: ${yamlValue(f.title)}`],
   autor: (book, f) => (f.autor && !isDefaultAuthor(book, f.autor) ? [`autor: ${yamlValue(f.autor)}`] : []),
   capo: (book, f) => (f.capo ? [`capo: ${JSON.stringify(String(f.capo))}`] : []),
+  link: (book, f) => (f.link ? [`link: ${JSON.stringify(String(f.link))}`] : []),
   song_tags: (book, f) => tagLines(f.tags),
 };
 
@@ -62,7 +63,7 @@ export function normalizeBody(body) {
 
 // song_file for a new song (title, autor, capo, tags, body); today: "YYYY-MM-DD"
 export function songFile(book, f, today) {
-  const lines = ["---", ...fieldLines.title(book, f), ...fieldLines.autor(book, f), ...fieldLines.capo(book, f)];
+  const lines = ["---", ...fieldLines.title(book, f), ...fieldLines.autor(book, f), ...fieldLines.capo(book, f), ...fieldLines.link(book, f)];
   if (book.record_added) lines.push(`added: "${today}"`);
   lines.push(...fieldLines.song_tags(book, f));
   return [...lines, "---", "", normalizeBody(f.body).replace(/^\n+|\n+$/g, ""), ""].join("\n");
@@ -107,7 +108,7 @@ const text = value => (value == null ? "" : String(value).trim());
 export function readSong(content, choices = []) {
   const { meta, lines, end } = splitFrontmatter(content);
   return {
-    title: text(meta.title), autor: text(meta.autor), capo: text(meta.capo),
+    title: text(meta.title), autor: text(meta.autor), capo: text(meta.capo), link: text(meta.link),
     tags: songTags(meta.song_tags, choices), body: lines.slice(end + 1).join("\n"),
   };
 }
@@ -124,7 +125,7 @@ function blockOf(head, name) {
   return [start, end];
 }
 
-// An edited song: only title/autor/capo/song_tags change (when their value changed);
+// An edited song: only title/autor/capo/link/song_tags change (when their value changed);
 // every other line of the frontmatter and the body stay as written (CRLF -> LF).
 export function editSong(content, book, f) {
   const { meta, lines, end } = splitFrontmatter(content);
@@ -133,9 +134,10 @@ export function editSong(content, book, f) {
     title: text(meta.title) === f.title,
     autor: text(meta.autor) === f.autor || (!meta.autor && isDefaultAuthor(book, f.autor)),
     capo: text(meta.capo) === f.capo,
+    link: text(meta.link) === (f.link ?? ""),
     song_tags: JSON.stringify(songTags(meta.song_tags, book.choices)) === JSON.stringify(songTags(f.tags, book.choices)),
   };
-  for (const name of ["title", "autor", "capo", "song_tags"]) {
+  for (const name of ["title", "autor", "capo", "link", "song_tags"]) {
     if (unchanged[name]) continue;
     const block = blockOf(head, name);
     let at = block ? block[0] : 0;
