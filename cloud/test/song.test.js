@@ -82,6 +82,13 @@ test("an edit changes only title, autor, capo and tags; other keys and the body 
   ].join("\n"));
 });
 
+test("a link goes after capo, reads back, and can be removed", () => {
+  const text = editSong(OLD, {}, { ...readSong(OLD), link: "https://youtu.be/a:b" });
+  assert.match(text, /capo: "2"\nlink: "https:\/\/youtu.be\/a:b"\nsong_tags:/);
+  assert.equal(readSong(text).link, "https://youtu.be/a:b");
+  assert.equal(editSong(text, {}, { ...readSong(text), link: "" }), OLD);
+});
+
 test("the default author is not written", () => {
   const text = editSong(OLD, { default_author: "Kiko" }, { ...readSong(OLD), autor: "kiko" });
   assert.equal(text, OLD);

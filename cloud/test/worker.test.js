@@ -61,52 +61,98 @@ test("a bad song path is rejected before GitHub is called", async () => {
     const r = await call(`/api/song?b=cancionero-organo&id=${encodeURIComponent(id)}`, { token: await jwt() });
     assert.equal(r.status, 400, id);
   }
-  const r = await call("/api/save", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", id: "../x", sha: "1", title: "T", body: "" } });
+  const r = await call("/api/push", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", songs: [{ id: "../x", sha: "1", title: "T", body: "" }] } });
   assert.equal(r.status, 400);
   assert.ok(!calls.some(c => c.url.includes("github")));
 });
 
-test("a save sent as a cross-site form (not JSON) is refused before GitHub is called", async () => {
-  const r = await call("/api/save", { token: await jwt(), method: "POST", type: "text/plain", body: { b: "cancionero-organo", title: "T", body: "" } });
+test("a push sent as a cross-site form (not JSON) is refused before GitHub is called", async () => {
+  const r = await call("/api/push", { token: await jwt(), method: "POST", type: "text/plain", body: { b: "cancionero-organo", songs: [{ title: "T", body: "" }] } });
   assert.equal(r.status, 415);
   assert.ok(!calls.some(c => c.url.includes("github")));
 });
 
-test("a song changed since it was read is not overwritten: 409", async () => {
-  github = {
-    "POST https://api.github.com/graphql": { data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries: [] } } } },
-    "GET https://api.github.com/repos/me/cancionero-organo/contents/songs/x.md": {
-      sha: "new", content: Buffer.from("---\ntitle: X\n---\n\nla\n").toString("base64"),
-    },
-  };
-  const r = await call("/api/save", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", id: "x", sha: "old", title: "X", body: "la" } });
-  assert.deepEqual(r, { status: 409, data: { error: "changed elsewhere, reload" } });
-  assert.ok(!calls.some(c => c.method === "PUT"));
+test("a link that is not a web address is refused before GitHub is called", async () => {
+  const r = await call("/api/push", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", songs: [{ title: "T", body: "", link: "javascript:alert(1)" }] } });
+  assert.equal(r.status, 400);
+  assert.ok(!calls.some(c => c.url.includes("github")));
 });
 
-test("a new song is committed with an Add message, and the token stays out of the answer", async () => {
-  let put;
-  github = {
-    "POST https://api.github.com/graphql": { data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries: [{ name: "ave_maria_popular.md", object: null }] } } } },
-  };
+// GraphQL answers: the branch head, then the book at that commit
+const REPO = "https://api.github.com/repos/me/cancionero-organo/git";
+function fakeGithub(entries, { refStatus = 200 } = {}) {
+  const sent = [];
   const saved = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (init.method === "PUT") {
-      put = { url, body: JSON.parse(init.body) };
-      return Response.json({ content: { sha: "s2" } });
+    const body = init.body && JSON.parse(init.body);
+    if (url === "https://api.github.com/graphql") {
+      sent.push({ url, body });
+      if (body.query.includes("defaultBranchRef")) {
+        return Response.json({ data: { repository: { defaultBranchRef: { name: "main", target: { oid: "c1", tree: { oid: "t1" } } } } } });
+      }
+      return Response.json({ data: { repository: { book: { text: "title: Órgano\n" }, tags: null, songs: { entries } } } });
+    }
+    if (String(url).startsWith(REPO)) {
+      sent.push({ url, method: init.method, body });
+      if (url === `${REPO}/trees`) return Response.json({ sha: "t2" });
+      if (url === `${REPO}/commits`) return Response.json({ sha: "c2" });
+      if (url === `${REPO}/refs/heads/main`) return Response.json({}, { status: refStatus });
     }
     return saved(url, init);
   };
+  return { sent, restore: () => { globalThis.fetch = saved; } };
+}
+
+const XML = "---\ntitle: X\n---\n\nla\n";
+
+test("a song changed since it was read is not overwritten: 409, nothing written", async () => {
+  const gh = fakeGithub([{ name: "x.md", oid: "new", object: { text: XML } }]);
   try {
-    const r = await call("/api/save", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", title: "Ave María", autor: "", tags: {}, body: "la\r\n" } });
-    assert.equal(r.status, 200);
-    assert.equal(r.data.id, "ave_maria_popular_2");
-    assert.ok(!JSON.stringify(r.data).includes("secret-token"));
-    assert.equal(put.url, "https://api.github.com/repos/me/cancionero-organo/contents/songs/ave_maria_popular_2.md");
-    assert.equal(put.body.message, "Add Ave María");
-    assert.equal(put.body.sha, undefined);
-    assert.equal(Buffer.from(put.body.content, "base64").toString(), "---\ntitle: Ave María\n---\n\nla\n");
+    const r = await call("/api/push", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", songs: [{ id: "x", sha: "old", title: "X", body: "la" }] } });
+    assert.deepEqual(r, { status: 409, data: { error: "X: changed elsewhere, reload it" } });
+    assert.ok(!gh.sent.some(c => c.method === "POST" && c.url.startsWith(REPO)));
   } finally {
-    globalThis.fetch = saved;
+    gh.restore();
+  }
+});
+
+test("several songs go in one commit on the head read; two new ones get different names", async () => {
+  const gh = fakeGithub([{ name: "ave_maria_popular.md", oid: "a", object: { text: "---\ntitle: Ave María\n---\n\nla\n" } },
+    { name: "x.md", oid: "s1", object: { text: XML } }]);
+  try {
+    const r = await call("/api/push", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", songs: [
+      { id: "x", sha: "s1", title: "X", body: "la", link: "https://open.spotify.com/track/1" },
+      { title: "Ave María", autor: "", tags: {}, body: "la\r\n" },
+      { title: "Ave María", body: "mi" },
+    ] } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.saved.map(s => s.id), ["x", "ave_maria_popular_2", "ave_maria_popular_3"]);
+    assert.ok(!JSON.stringify(r.data).includes("secret-token"));
+    assert.equal(gh.sent.find(c => c.body?.variables?.songs)?.body.variables.songs, "c1:songs");
+    const tree = gh.sent.find(c => c.url === `${REPO}/trees`).body;
+    assert.equal(tree.base_tree, "t1");
+    assert.deepEqual(tree.tree.map(t => [t.path, t.content]), [
+      ["songs/x.md", '---\ntitle: X\nlink: "https://open.spotify.com/track/1"\n---\nla'],
+      ["songs/ave_maria_popular_2.md", "---\ntitle: Ave María\n---\n\nla\n"],
+      ["songs/ave_maria_popular_3.md", "---\ntitle: Ave María\n---\n\nmi\n"],
+    ]);
+    const commit = gh.sent.find(c => c.url === `${REPO}/commits`).body;
+    assert.deepEqual(commit.parents, ["c1"]);
+    assert.equal(commit.message, "Edit 3 songs\n\nUpdate X\nAdd Ave María\nAdd Ave María");
+    const ref = gh.sent.find(c => c.url === `${REPO}/refs/heads/main`).body;
+    assert.deepEqual(ref, { sha: "c2" }); // never forced
+  } finally {
+    gh.restore();
+  }
+});
+
+test("a branch that moved during the push is not overwritten: 409", async () => {
+  const gh = fakeGithub([], { refStatus: 422 });
+  try {
+    const r = await call("/api/push", { token: await jwt(), method: "POST", body: { b: "cancionero-organo", songs: [{ title: "Nueva", body: "la" }] } });
+    assert.equal(r.status, 409);
+    assert.equal(gh.sent.find(c => c.url === `${REPO}/commits`).body.message, "Add Nueva");
+  } finally {
+    gh.restore();
   }
 });

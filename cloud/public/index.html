@@ -13,6 +13,11 @@
 </header>
 <main>
     <section id="list" hidden>
+        <div id="pending-box" hidden>
+            <h3>Kept, not pushed yet</h3>
+            <div id="pending"></div>
+            <button id="push" class="primary"></button>
+        </div>
         <div class="row">
             <input id="find" type="search" placeholder="Search songs" aria-label="Search songs">
             <button id="new" class="primary">New song</button>
@@ -24,6 +29,7 @@
         <label>Title <input id="title" required></label>
         <label>Author <input id="autor"></label>
         <label>Capo <input id="capo" inputmode="numeric"></label>
+        <label>Link (Spotify or YouTube) <input id="link" type="url" inputmode="url" placeholder="https://…" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
         <div class="row">
             <h3>Chords and lyrics</h3>
             <button type="button" id="text-toggle">Plain text</button>
@@ -41,8 +47,8 @@
             <label id="more-tags-label">Other tags <input id="more-tags" placeholder="tag or tag/subtag, comma-separated"></label>
         </fieldset>
         <div class="row">
-            <button id="save" class="primary">Save</button>
-            <button id="back">Back to the list</button>
+            <button id="keep" class="primary">Keep</button>
+            <button id="back">Back without keeping</button>
         </div>
     </section>
     <p id="status" role="status"></p>

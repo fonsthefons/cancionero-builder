@@ -1,5 +1,5 @@
-// Online song editor: the page (public/) and /api/*, which reads and commits song files
-// in the book repos on GitHub. Every /api call needs a valid Cloudflare Access JWT.
+// Online song editor: the page (public/) and /api/*, which reads song files in the book repos
+// on GitHub and commits a batch of them as one commit. Every /api call needs a valid Cloudflare Access JWT.
 import { ID_RE, bookInfo, editSong, freeName, readSong, songFile, songName, songTags, splitFrontmatter } from "./song.js";
 
 class HttpError extends Error {
@@ -68,22 +68,19 @@ async function githubJson(env, path, init) {
 }
 
 const decode = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), c => c.charCodeAt(0)));
-function encode(text) {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
 
-// book.yaml, tags.yaml and every song's text in one GraphQL request (the REST trees API has no file texts)
-const BOOK_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
-  book: object(expression: "HEAD:book.yaml") { ... on Blob { text } }
-  tags: object(expression: "HEAD:tags.yaml") { ... on Blob { text } }
-  songs: object(expression: "HEAD:songs") { ... on Tree { entries { name object { ... on Blob { text } } } } } } }`;
+const graphql = (env, query, variables) => githubJson(env, "/graphql", { method: "POST", body: JSON.stringify({ query, variables }) });
 
-async function readBook(env, b) {
-  const data = await githubJson(env, "/graphql", {
-    method: "POST", body: JSON.stringify({ query: BOOK_QUERY, variables: { owner: env.OWNER, name: b } }),
-  });
+// book.yaml, tags.yaml and every song's text at commit `rev` in one GraphQL request (the REST trees API has no file texts)
+const BOOK_QUERY = `query($owner: String!, $name: String!, $book: String!, $tags: String!, $songs: String!) {
+  repository(owner: $owner, name: $name) {
+  book: object(expression: $book) { ... on Blob { text } }
+  tags: object(expression: $tags) { ... on Blob { text } }
+  songs: object(expression: $songs) { ... on Tree { entries { name oid object { ... on Blob { text } } } } } } }`;
+
+async function readBook(env, b, rev = "HEAD") {
+  const data = await graphql(env, BOOK_QUERY,
+    { owner: env.OWNER, name: b, book: `${rev}:book.yaml`, tags: `${rev}:tags.yaml`, songs: `${rev}:songs` });
   const repo = data.data?.repository;
   if (!repo?.book) throw new HttpError(404, `${b} has no book.yaml`);
   const songs = [];
@@ -95,9 +92,13 @@ async function readBook(env, b) {
     } catch { /* unreadable song: left out, as book_songs does */ }
   }
   songs.sort((a, b) => a.title.localeCompare(b.title, "es"));
-  const files = (repo.songs?.entries || []).map(entry => entry.name);
+  // file name -> {oid, text}: every name in songs/ (the contents API stops at 1000)
+  const files = new Map((repo.songs?.entries || []).map(entry => [entry.name, { oid: entry.oid, text: entry.object?.text }]));
   return { ...bookInfo(repo.book.text, repo.tags?.text), songs, files };
 }
+
+const HEAD_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+  defaultBranchRef { name target { oid ... on Commit { tree { oid } } } } } }`;
 
 // ---------- requests ----------
 
@@ -118,56 +119,84 @@ async function getSong(env, b, id) {
 
 const str = value => (value == null ? "" : String(value).trim());
 
-async function save(env, input) {
-  const b = checkBook(env, input.b);
+const MAX_SONGS = 50; // one push; keeps a push well inside the Workers CPU limit (docs/limits.md)
+
+// A song as sent, checked before GitHub is called
+function songFields(input) {
+  if (!input || typeof input !== "object") throw new HttpError(400, "each song must be an object");
   if (input.id) songPath(input.id);
-  const f ={ title: str(input.title), autor: str(input.autor), capo: str(input.capo), body: input.body, tags: input.tags || {} };
+  if (input.id && !input.sha) throw new HttpError(400, "an edit needs the sha it was read at");
+  const f = { id: input.id, sha: input.sha, title: str(input.title), autor: str(input.autor), capo: str(input.capo), link: str(input.link), body: input.body, tags: input.tags || {} };
   if (!f.title) throw new HttpError(400, "the song needs a title");
   if (typeof f.body !== "string") throw new HttpError(400, "body must be text");
+  if (f.link && !/^https?:\/\/\S{1,500}$/.test(f.link)) throw new HttpError(400, `${f.title}: the link must be a web address (https://…)`);
   const tagName = /^[^\n\r/]{1,80}$/; // ids or labels as songs write them; quoted in the YAML when needed
   if (typeof f.tags !== "object" || Array.isArray(f.tags)
     || !Object.entries(f.tags).every(([t, subs]) => tagName.test(t) && Array.isArray(subs) && subs.every(s => typeof s === "string" && tagName.test(s)))) {
     throw new HttpError(400, "tags must be {tag: [subtags]}");
   }
-  const book = await readBook(env, b);
+  return f;
+}
+
+// The song's new file text; a new song takes a free name, reserved in book.files for the next one
+function songText(book, f, today) {
   f.tags = songTags(f.tags, book.choices);
   if (book.strict_tags) {
     const known = new Set(book.choices.map(c => `${c.tag}/${c.sub ?? ""}`));
     const bad = Object.entries(f.tags).flatMap(([t, subs]) => [`${t}/`, ...subs.map(s => `${t}/${s}`)]).find(k => !known.has(k));
     if (bad) throw new HttpError(400, `tag "${bad.replace(/\/$/, "")}" is not in tags.yaml (strict tags)`);
   }
-
-  let id = input.id, text, sha;
-  if (id) {
-    if (!input.sha) throw new HttpError(400, "an edit needs the sha it was read at");
-    const current = await getSong(env, b, id);
-    if (current.file.sha !== input.sha) throw new HttpError(409, "changed elsewhere, reload");
+  let text;
+  if (f.id) {
+    const current = book.files.get(`${f.id}.md`);
+    if (!current || current.oid !== f.sha || typeof current.text !== "string") throw new HttpError(409, `${f.title}: changed elsewhere, reload it`);
     text = editSong(current.text, book, f);
-    sha = input.sha;
   } else {
-    id = freeName(book.files, songName(book, f.title, f.autor)); // every name in songs/: the contents API stops at 1000
-    songPath(id);
-    text = songFile(book, f, new Date().toISOString().slice(0, 10));
+    f.id = freeName([...book.files.keys()], songName(book, f.title, f.autor));
+    songPath(f.id);
+    book.files.set(`${f.id}.md`, {});
+    text = songFile(book, f, today);
   }
   let check; // the file must read back as the song typed
   try {
     check = readSong(text, book.choices);
   } catch (e) {
-    throw new HttpError(400, `the song file would not be valid: ${e.message}`);
+    throw new HttpError(400, `${f.title}: the song file would not be valid: ${e.message}`);
   }
   if (check.title !== f.title || JSON.stringify(check.tags) !== JSON.stringify(f.tags)) {
-    throw new HttpError(400, "the song would not read back as typed");
+    throw new HttpError(400, `${f.title}: the song would not read back as typed`);
   }
+  return text;
+}
 
-  const r = await github(env, `/repos/${env.OWNER}/${b}/contents/${songPath(id)}`, {
-    method: "PUT",
-    body: JSON.stringify({ message: `${sha ? "Update" : "Add"} ${f.title}`, content: encode(text), ...(sha && { sha }) }),
+// Every song in one commit (one site build). Nothing is written unless every song checks out.
+async function push(env, input) {
+  const b = checkBook(env, input.b);
+  if (!Array.isArray(input.songs) || !input.songs.length) throw new HttpError(400, "no songs to push");
+  if (input.songs.length > MAX_SONGS) throw new HttpError(400, `at most ${MAX_SONGS} songs per push`);
+  const songs = input.songs.map(songFields);
+  const ids = songs.filter(f => f.id).map(f => f.id);
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, "a song is in the push twice");
+
+  const head = (await graphql(env, HEAD_QUERY, { owner: env.OWNER, name: b })).data?.repository?.defaultBranchRef;
+  if (!head) throw new HttpError(404, `${b} has no branch`);
+  const book = await readBook(env, b, head.target.oid); // the songs as they are in the commit we build on
+  const today = new Date().toISOString().slice(0, 10);
+  const texts = songs.map(f => [f.id ? "Update" : "Add", songText(book, f, today)]);
+
+  const repo = `/repos/${env.OWNER}/${b}/git`;
+  const tree = await githubJson(env, `${repo}/trees`, {
+    method: "POST",
+    body: JSON.stringify({ base_tree: head.target.tree.oid, tree: songs.map((f, i) => ({ path: songPath(f.id), mode: "100644", type: "blob", content: texts[i][1] })) }),
   });
-  // 409: the sha moved; 422 on a new file: someone created it meanwhile. Never overwrite.
-  if (r.status === 409 || (r.status === 422 && !sha)) throw new HttpError(409, "changed elsewhere, reload");
+  const message = songs.length === 1 ? `${texts[0][0]} ${songs[0].title}`
+    : `Edit ${songs.length} songs\n\n${songs.map((f, i) => `${texts[i][0]} ${f.title}`).join("\n")}`;
+  const commit = await githubJson(env, `${repo}/commits`, { method: "POST", body: JSON.stringify({ message, tree: tree.sha, parents: [head.target.oid] }) });
+  // not forced: if the branch moved since we read it, GitHub refuses (422) and nothing is overwritten
+  const r = await github(env, `${repo}/refs/heads/${head.name}`, { method: "PATCH", body: JSON.stringify({ sha: commit.sha }) });
+  if (r.status === 422) throw new HttpError(409, "the book changed while pushing: push again");
   if (!r.ok) throw new HttpError(502, `GitHub: ${r.status}`);
-  const done = await r.json();
-  return { id, sha: done.content.sha, actions: `https://github.com/${env.OWNER}/${b}/actions` };
+  return { saved: songs.map(f => ({ id: f.id, title: f.title, autor: f.autor })), actions: `https://github.com/${env.OWNER}/${b}/actions` };
 }
 
 async function api(request, env, url) {
@@ -184,12 +213,12 @@ async function api(request, env, url) {
     const { file, text } = await getSong(env, b, q.get("id"));
     return { id: q.get("id"), sha: file.sha, ...readSong(text, (await readBook(env, b)).choices) };
   }
-  if (request.method === "POST" && url.pathname === "/api/save") {
+  if (request.method === "POST" && url.pathname === "/api/push") {
     // a cross-site form can't send application/json without a CORS preflight, which we never answer
     if (!(request.headers.get("Content-Type") || "").startsWith("application/json")) throw new HttpError(415, "send JSON");
     const input = await request.json().catch(() => null);
     if (!input || typeof input !== "object") throw new HttpError(400, "send JSON");
-    return save(env, input);
+    return push(env, input);
   }
   throw new HttpError(404, "no such API");
 }

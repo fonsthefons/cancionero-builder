@@ -25,7 +25,7 @@ Sources: [Actions billing](https://docs.github.com/en/actions/reference/usage-li
 ## GitHub Pages builds (most likely to bite)
 
 Books publish from the `main` branch (`pages-build-deployment`), so every push republishes the site.
-One save in the online editor is 2 pushes: the song commit, then the "Build [skip ci]" commit from
+One Push in the online editor (any number of kept songs, up to 50, in one commit) is 2 pushes: the songs commit, then the "Build [skip ci]" commit from
 `templates/github/build.yml`. Over the soft limit GitHub delays or queues publishing; nothing is lost.
 
 - Symptom: the Build action is green but the site shows the old song for a long time.
