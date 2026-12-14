@@ -67,7 +67,6 @@ async function githubJson(env, path, init) {
   return r.json();
 }
 
-const decode = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), c => c.charCodeAt(0)));
 
 const graphql = (env, query, variables) => githubJson(env, "/graphql", { method: "POST", body: JSON.stringify({ query, variables }) });
 
@@ -112,9 +111,20 @@ function songPath(id) {
   return `songs/${id}.md`;
 }
 
+// One song plus the book's tag choices in one small GraphQL request (no other song texts)
+const SONG_QUERY = `query($owner: String!, $name: String!, $book: String!, $tags: String!, $song: String!) {
+  repository(owner: $owner, name: $name) {
+  book: object(expression: $book) { ... on Blob { text } }
+  tags: object(expression: $tags) { ... on Blob { text } }
+  song: object(expression: $song) { ... on Blob { oid text } } } }`;
+
 async function getSong(env, b, id) {
-  const file = await githubJson(env, `/repos/${env.OWNER}/${b}/contents/${songPath(id)}`);
-  return { file, text: decode(file.content) };
+  const path = songPath(id);
+  const repo = (await graphql(env, SONG_QUERY,
+    { owner: env.OWNER, name: b, book: "HEAD:book.yaml", tags: "HEAD:tags.yaml", song: `HEAD:${path}` })).data?.repository;
+  if (!repo?.book) throw new HttpError(404, `${b} has no book.yaml`);
+  if (typeof repo.song?.text !== "string") throw new HttpError(404, "no such song");
+  return { id, sha: repo.song.oid, ...readSong(repo.song.text, bookInfo(repo.book.text, repo.tags?.text).choices) };
 }
 
 const str = value => (value == null ? "" : String(value).trim());
@@ -210,8 +220,7 @@ async function api(request, env, url) {
   }
   if (request.method === "GET" && url.pathname === "/api/song") {
     const b = checkBook(env, q.get("b"));
-    const { file, text } = await getSong(env, b, q.get("id"));
-    return { id: q.get("id"), sha: file.sha, ...readSong(text, (await readBook(env, b)).choices) };
+    return getSong(env, b, q.get("id"));
   }
   if (request.method === "POST" && url.pathname === "/api/push") {
     // a cross-site form can't send application/json without a CORS preflight, which we never answer

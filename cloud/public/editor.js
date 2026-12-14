@@ -33,10 +33,21 @@ async function loadBooks() {
   await loadBook();
 }
 
+// The book's last list shows at once (reading it from GitHub takes seconds); the fresh one replaces it when it comes
 async function loadBook() {
-  status("Loading…");
-  const name = $("book").value;
-  book = { ...(await api(`/api/book?b=${encodeURIComponent(name)}`)), name };
+  const name = $("book").value, cacheKey = `editor-book:${name}`;
+  const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+  if (cached) showBook(cached, name); else status("Loading…");
+  const fresh = await api(`/api/book?b=${encodeURIComponent(name)}`);
+  localStorage.setItem(cacheKey, JSON.stringify(fresh));
+  if ($("book").value !== name) return; // switched book meanwhile
+  if (!cached) return showBook(fresh, name);
+  book = { ...fresh, name };
+  if (!$("list").hidden) showSongs(); // an open form stays as it is
+}
+
+function showBook(data, name) {
+  book = { ...data, name };
   pending = JSON.parse(localStorage.getItem(pendingKey()) || "[]");
   $("list").hidden = false;
   $("form").hidden = true;
