@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from builder.book import load_book  # noqa: E402
 from builder.songs import Song, load_song  # noqa: E402
 from builder.tags import Taxonomy  # noqa: E402
-from importer import batch  # noqa: E402
+from importer import batch, search  # noqa: E402
 from importer.ask import parse_tag_answer  # noqa: E402
 from importer.batch import read_list  # noqa: E402
 from importer.fetch import Blocked  # noqa: E402
@@ -23,6 +23,7 @@ from importer.links import set_link  # noqa: E402
 from importer.pdf import META_RE, nice_case, split_title  # noqa: E402
 from importer.pdf_add import parse_selection  # noqa: E402
 from importer.songfile import existing_song, update_song, write_song  # noqa: E402
+from importer.websearch import SearchBusy  # noqa: E402
 
 
 def test_chord_names():
@@ -119,6 +120,17 @@ def test_add_list_known_link_and_blocked(tmp_path, monkeypatch):
         batch.add_list(book, tmp_path / "list.txt", wanted=wanted, report=tmp_path / "r.txt", pause=0)
     assert load_song(tmp_path / "songs" / "one_a.md").link == link
     assert "Two - B" not in (tmp_path / "r.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("ug_hits", [[], [search.Result("https://x.y/other", "Unrelated")]])
+def test_search_busy_reaches_the_caller(monkeypatch, ug_hits):
+    def busy(*a):
+        raise SearchBusy("busy")
+
+    monkeypatch.setattr(search, "web_results", busy)
+    monkeypatch.setattr(search, "ultimate_guitar", lambda *a: ug_hits)
+    with pytest.raises(SearchBusy):  # not a plain FetchError, or the batch never waits
+        search.search("Golden", "HUNTR/X", sites=["ultimate_guitar", "cifraclub"])
 
 
 def test_pdf_helpers():

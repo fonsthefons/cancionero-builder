@@ -25,9 +25,9 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 
-from .fetch import FetchError, download
+from .fetch import Blocked, FetchError, download
 from .sites import SITES, generic, site_for
-from .websearch import duckduckgo
+from .websearch import SearchBusy, duckduckgo
 
 MAX_RESULTS = 8
 MAX_PER_SITE = 3  # versions shown from one site, so other sites still appear
@@ -212,8 +212,10 @@ def search(title, artist="", sites="all"):
             found += source()
         except FetchError as e:
             errors.append(e)
+    # busy / refused: kept apart so the caller can wait and retry
+    limited = next((e for e in errors if isinstance(e, (Blocked, SearchBusy))), None)
     if not found and errors:
-        raise FetchError(f"the search didn't answer ({errors[0]})")
+        raise limited or FetchError(f"the search didn't answer ({errors[0]})")
 
     found = [r for r in found if allowed(r, sites)]
     title_words = plain_words(title)
@@ -227,4 +229,6 @@ def search(title, artist="", sites="all"):
         keys.add(key)
         per_site[key[0]] = per_site.get(key[0], 0) + 1
         results.append(result)
+    if not results and limited:  # nothing usable, and one source never looked
+        raise limited
     return results[:MAX_RESULTS]
