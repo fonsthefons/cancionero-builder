@@ -129,6 +129,15 @@ with sync_playwright() as p:
     sw, cw = page.evaluate(OVERFLOW)
     check("no sideways scroll at 1100", sw <= cw, (sw, cw))
 
+    # zoom in to the max: the score re-wraps to the screen, the page itself never gets wider
+    load()
+    zoom_in = f"{MARIA} .score-button[aria-label='Zoom in']"
+    for _ in range(4):
+        page.click(zoom_in)
+        sw, cw = page.evaluate(OVERFLOW)
+        page_w = page.evaluate("() => [document.documentElement.scrollWidth, innerWidth]")
+        check("zoomed in: no sideways scroll", sw <= cw + 1 and page_w[0] <= page_w[1], (sw, cw, page_w))
+
     check("no page errors", not errors, errors)
     browser.close()
 
