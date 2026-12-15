@@ -9,7 +9,7 @@ import re
 import urllib.parse
 from dataclasses import dataclass
 
-from .fetch import FetchError, download
+from .fetch import FetchError, browser_download, download
 
 
 class SearchBusy(FetchError):
@@ -23,7 +23,22 @@ class Hit:
 
 
 def duckduckgo(query):
-    page = download("https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query))
+    url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query)
+    page = download(url)
+    hits = parse_hits(page)
+    if not hits and "anomaly" in page.lower():
+        # plain downloads get a "are you human" page where the browser engine often doesn't
+        try:
+            page = browser_download(url)
+        except Exception as e:  # not installed, or Playwright's own errors
+            raise SearchBusy(f"the web search is busy, and the browser engine failed ({e})") from e
+        hits = parse_hits(page)
+        if not hits and "anomaly" in page.lower():
+            raise SearchBusy("the web search is busy (too many searches); try again in a few minutes")
+    return hits
+
+
+def parse_hits(page):
     hits = []
     for href, label in re.findall(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.S):
         href = html.unescape(href)
@@ -33,6 +48,4 @@ def duckduckgo(query):
             url = "https:" + url
         if url.startswith("http") and "duckduckgo.com" not in url:
             hits.append(Hit(url, html.unescape(re.sub(r"<[^>]+>", "", label)).strip()))
-    if not hits and "anomaly" in page.lower():
-        raise SearchBusy("the web search is busy (too many searches); try again in a few minutes")
     return hits
