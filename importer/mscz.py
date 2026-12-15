@@ -19,7 +19,7 @@ from .songfile import song_name, write_song
 
 MSCORE = "/Applications/MuseScore 4.app/Contents/MacOS/mscore"
 PER_LINE = 4  # measures per system
-# False = chant-style: no "|" between measures (section-end bars like "|]" are kept); True = normal bars
+# False = chant-style: invisible "[|]" between measures (section-end bars like "|]" are kept); True = normal bars
 PLAIN_BARS = False
 # abcjs reads a rest as long as or longer than the nominal bar as a whole-bar rest of exactly one bar,
 # so longer rests are split into pieces of at most the nominal bar (eighths). Set from the meter in convert().
@@ -76,6 +76,50 @@ def tuplet_len(evs, i):
         if has_tuplet(ev, "stop"):
             break
     return n
+
+
+def beam_of(ev):
+    return next((b.text for b in ev["notes"][0].findall("beam") if b.get("number") == "1"), None)
+
+
+def split_times(voice_evs, mlen, meter):
+    """Where a measure longer than the meter gets invisible bars (ticks from its start), so abcjs
+    can wrap a long chant measure: at note starts of any voice, never inside a beam or tuplet of
+    any voice. Word ends first; a piece still longer than the meter is cut between syllables too."""
+    if mlen <= meter:
+        return []
+    cands = {ev["start"] for evs in voice_evs for ev in evs if 0 < ev["start"] < mlen}
+    banned, mid_word = set(), set()
+    for evs in voice_evs:
+        firsts, i = set(), 0  # first note of each tuplet group
+        while i < len(evs):
+            tup = evs[i]["notes"][0].find("time-modification") is not None
+            if tup:
+                firsts.add(i)
+            i += max(1, tuplet_len(evs, i)) if tup else 1
+        beam_open = False
+        for i, ev in enumerate(evs):
+            s, e = ev["start"], ev["start"] + ev["dur"]
+            tup = ev["notes"][0].find("time-modification") is not None
+            beam = beam_of(ev)
+            if beam_open or (tup and i not in firsts):
+                banned.add(s)
+            if beam_open or tup or beam:
+                banned |= {t for t in cands if s < t < e}
+            beam_open = beam in ("begin", "continue") or (beam_open and beam != "end")
+        for t in cands:
+            last = {}  # verse -> the last syllable sung before t
+            for ev in evs:
+                if ev["start"] < t and not ev["rest"]:
+                    last.update((ly.get("number"), lyric_text(ly)) for ly in ev["notes"][0].findall("lyric"))
+            if any(x.endswith("-") for x in last.values()):
+                mid_word.add(t)
+    ok = sorted(cands - banned)
+    cuts = [t for t in ok if t not in mid_word]
+    for lo, hi in zip([0] + cuts, cuts + [mlen]):
+        if hi - lo > meter:
+            cuts += [t for t in ok if lo < t < hi]
+    return sorted(set(cuts))
 
 
 def spacer(n):
@@ -246,6 +290,9 @@ def convert(path):
     def voice_id(k):
         return "chords" if k == CHORDS else f"v{order.index(k) + 1}"
 
+    meter = Fraction(meta["beats"] * 4 * div, meta["beat_type"])
+    splits = {mi: split_times([voices[k].get(mi, []) for k in order], mlens[mi], meter) for mi in range(nmeas)}
+
     # build per voice, per measure: (music string, {verse: [syllables]})
     built = {}
     chords = {}  # measure -> the chords voice: x rests as long as the top voice's notes, carrying its chord symbols
@@ -259,26 +306,46 @@ def convert(path):
             mlen = Fraction(mlens[mi])
             evs = voices[k].get(mi, [])
             ex = sorted(extras.get((pid, mi), []), key=lambda x: x[0]) if main else []
-            if PLAIN_BARS or mi == 0:  # without bars abcjs never resets accidentals
-                state = {}
+            state = {}  # abcjs resets accidentals at every bar, invisible ones too
+            cuts = splits[mi]
+
+            def segs(a, b):
+                """Lengths of [a, b) cut at this measure's invisible bars."""
+                pts = [a] + [t for t in cuts if a < t < b] + [b]
+                return [Fraction(y - x) for x, y in zip(pts, pts[1:])]
+
+            def fill(a, b):
+                lens = segs(a, b)
+                if len(lens) > 1:
+                    state.clear()
+                return " [|] ".join(spacer(n / unit) for n in lens)
+
+            def bar_at(t):  # an invisible bar where a note or gap starts
+                if t in cuts:
+                    parts.append("[|]")
+                    cparts.append("[|]")
+                    state.clear()
             parts = []
             cparts = []
             lyr = {}
             cur = Fraction(0)
+            nnotes = 0  # written notes (tied pieces too): each takes one w: syllable
             left = 0  # notes still to come in the current tuplet group
             # whole measure silence for absent voices
             if not evs:
-                parts.append(spacer(mlen / unit))
-                mus[mi] = (" ".join(parts), lyr)
+                parts.append(fill(0, mlen))
+                mus[mi] = (" ".join(parts), lyr, 0)
                 if main:
-                    chords[mi] = (" ".join(parts), {})
+                    chords[mi] = (" ".join(parts), {}, 0)
                 continue
             for ei, ev in enumerate(evs):
                 if Fraction(ev["start"]) > cur:
-                    gap = spacer((Fraction(ev["start"]) - cur) / unit)
+                    bar_at(cur)
+                    gap = fill(cur, ev["start"])
                     parts.append(gap)
                     cparts.append(gap)
                     cur = Fraction(ev["start"])
+                bar_at(ev["start"])
                 pre = cpre = ""
                 # items positioned after the last note (e.g. "Fine") go on the last note
                 while ex and (ex[0][0] <= ev["start"] or ev is evs[-1]):
@@ -290,10 +357,12 @@ def convert(path):
                 n0 = ev["notes"][0]
                 tm = n0.find("time-modification")
                 dur = Fraction(ev["dur"])
+                lens = segs(ev["start"], ev["start"] + ev["dur"])  # written lengths, cut at the bars
                 if tm is not None:
                     act = int(tm.findtext("actual-notes"))
                     nor = int(tm.findtext("normal-notes"))
                     dur = dur * act / nor
+                    lens = [dur]  # never cut: no bar falls inside a tuplet
                     if not left or has_tuplet(ev, "start"):
                         left = tuplet_len(evs, ei)
                         pre += f"({act}:{nor}:{left}"
@@ -307,7 +376,7 @@ def convert(path):
                         cparts.append(gcpre + spacer(gsound / unit))
                 else:
                     left = 0
-                    cparts.append(cpre + spacer(dur / unit))
+                    cparts.append(cpre + " [|] ".join(spacer(n / unit) for n in lens))
                 for sl in n0.findall("notations/slur"):
                     if sl.get("type") == "start":
                         pre += "("
@@ -315,10 +384,16 @@ def convert(path):
                     pre += "!fermata!"
                 if n0.find("notations/articulations/breath-mark") is not None:
                     pre += "!breath!"
-                pieces = split_len(dur / unit, REST_CAP if ev["rest"] else 64)
-                if ev["rest"]:
-                    body = "".join("z" + ratio(x) for x in pieces)
-                else:
+                # a note across an invisible bar: tied pieces, one per segment
+                bodies, before = [], nnotes
+                for si, seg in enumerate(lens):
+                    if si:
+                        state.clear()
+                    pieces = split_len(seg / unit, REST_CAP if ev["rest"] else 64)
+                    if ev["rest"]:
+                        bodies.append("".join("z" + ratio(x) for x in pieces))
+                        continue
+                    nnotes += len(pieces)
                     ps, ties = [], []
                     for n in ev["notes"]:
                         p = n.find("pitch")
@@ -328,10 +403,12 @@ def convert(path):
                         ties.append(any(t.get("type") == "start" for t in n.findall("tie")))
                     bits = []
                     for i, x in enumerate(pieces):
-                        ts = ["-" if (tie or i < len(pieces) - 1) else "" for tie in ties]
+                        more = i < len(pieces) - 1 or si < len(lens) - 1
+                        ts = ["-" if (tie or more) else "" for tie in ties]
                         bits.append(ps[0] + ratio(x) + ts[0] if len(ps) == 1
                                     else "[" + "".join(q + t for q, t in zip(ps, ts)) + "]" + ratio(x))
-                    body = "".join(bits)
+                    bodies.append("".join(bits))
+                body = " [|] ".join(bodies)
                 post = ""
                 for sl in n0.findall("notations/slur"):
                     if sl.get("type") == "stop":
@@ -354,12 +431,14 @@ def convert(path):
                     for num in lyr:
                         while len(lyr[num]) < count:
                             lyr[num].insert(0, "*")
+                        lyr[num] += ["*"] * (nnotes - before - 1)  # the note's extra tied pieces
             if cur < mlen:
-                parts.append(spacer((mlen - cur) / unit))
+                bar_at(cur)
+                parts.append(fill(cur, mlen))
                 cparts.append(parts[-1])
-            mus[mi] = (" ".join(parts).replace("\x01 ", "").replace("\x01", ""), lyr)
+            mus[mi] = (" ".join(parts).replace("\x01 ", "").replace("\x01", ""), lyr, nnotes)
             if main:
-                chords[mi] = (" ".join(cparts), {})
+                chords[mi] = (" ".join(cparts), {}, 0)
         built[k] = mus
     voices_out = order + ([CHORDS] if has_chords else [])
     built[CHORDS] = chords
@@ -408,14 +487,16 @@ def convert(path):
             line = []
             lyrics = {}
             for mi in range(start, min(start + PER_LINE, nmeas)):
-                txt, lyr = built[k][mi]
+                txt, lyr, _ = built[k][mi]
                 cl = clefs.get((k[0], k[1]), {}).get(mi)
                 if cl and cl != last_clef.get(k, clefs.get((k[0], k[1]), {}).get(0)):
                     txt = f"[K:clef={cl}] " + txt
                 if cl:
                     last_clef[k] = cl
                 b = barlines.get(mi, {})
-                bar = b.get("right", "|" if PLAIN_BARS else "")
+                # an invisible bar is still a place abcjs may wrap the line
+                plain = "|" if PLAIN_BARS else "" if barlines.get(mi + 1, {}).get("left") else "[|]"
+                bar = b.get("right", plain)
                 left = b.get("left", "")
                 if left:
                     txt = left + " " + txt
@@ -428,7 +509,7 @@ def convert(path):
                     continue
                 bars = []
                 for mi in range(start, min(start + PER_LINE, nmeas)):
-                    n_notes = sum(1 for e in voices[k].get(mi, []) if not e["rest"])
+                    n_notes = built[k][mi][2]
                     sl = list(lyrics[num].get(mi, []))
                     sl += ["*"] * (n_notes - len(sl))
                     bars.append(" ".join(sl))

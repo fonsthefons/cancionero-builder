@@ -42,6 +42,8 @@ STAVES = f"() => document.querySelectorAll('{MARIA} .score-paper .abcjs-staff').
 CHORDS = f"() => document.querySelectorAll('{MARIA} .score-paper .abcjs-chord').length"
 KEY = f"() => document.querySelector('{MARIA} .score-paper .abcjs-key-signature')?.outerHTML"
 PLAY = f"{MARIA} .score .score-button[aria-label='Play']"
+# no sideways scrolling: the long chant measures are cut by invisible bars (importer/mscz.py) so lines wrap
+OVERFLOW = f"() => {{ const p = document.querySelector('{MARIA} .score-paper'); return [p.scrollWidth, p.clientWidth]; }}"
 fails = []
 
 
@@ -70,6 +72,8 @@ with sync_playwright() as p:
     load()
     staves, chords = page.evaluate(STAVES), page.evaluate(CHORDS)
     check("score draws", staves > 0 and chords > 0, (staves, chords))
+    sw, cw = page.evaluate(OVERFLOW)
+    check("no sideways scroll at 390", sw <= cw, (sw, cw))
     chip_names = page.locator(f"{MARIA} .score-row:has(.score-label:text-is('See')) .score-chip").all_text_contents()
     check("chords is no part chip", "chords" not in chip_names and "Piano" in chip_names, chip_names)
 
@@ -77,6 +81,8 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     got = (page.evaluate(STAVES), page.evaluate(CHORDS))
     check("hiding Piano keeps the chord symbols, fewer staves", got[0] < staves and got[1] > 0, (staves, got))
+    sw, cw = page.evaluate(OVERFLOW)
+    check("no sideways scroll with Piano hidden", sw <= cw, (sw, cw))
 
     load()
     pressed = page.get_attribute(chip("See", "Piano"), "aria-pressed")
@@ -87,6 +93,10 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     lit = note.evaluate("(n) => n.classList.contains('score-now')")
     check("tapping a note lights it", lit, page.evaluate("() => document.querySelectorAll('.score-now').length"))
+    last = page.locator(f"{MARIA} .score-paper .abcjs-note").last  # after the invisible bars of the verses
+    last.click(force=True)
+    page.wait_for_timeout(200)
+    check("tapping the last note lights it", last.evaluate("(n) => n.classList.contains('score-now')"))
 
     key = page.evaluate(KEY)
     page.click(f"{MARIA} [data-action='transpose-up']", force=True)
@@ -106,12 +116,18 @@ with sync_playwright() as p:
     page.wait_for_selector(".song[data-title='Six Eight'] .score-paper svg", timeout=5000)
     page.evaluate("() => { window.played = []; const f = scoreOrganNote;"
                   " scoreOrganNote = (out, midi, ...rest) => { played.push(midi); f(out, midi, ...rest); }; }")
-    six.locator(".score-paper .abcjs-note").nth(6).click(force=True)
+    # on the note head: a tap that lands on a staff line misses in abcjs (it then reads layerX/Y)
+    six.locator(".score-paper .abcjs-note").nth(6).locator("path").first.click(force=True)
     six.locator(".score-button[aria-label='Play']").click(force=True)
     page.wait_for_timeout(300)
     six.locator(".score-button[aria-label='Play']").click(force=True)
     first = page.evaluate("() => played[0]")
     check("6/8: play starts at the tapped note", first == 65, page.evaluate("() => played"))
+
+    page.set_viewport_size({"width": 1100, "height": 844})
+    page.wait_for_timeout(500)
+    sw, cw = page.evaluate(OVERFLOW)
+    check("no sideways scroll at 1100", sw <= cw, (sw, cw))
 
     check("no page errors", not errors, errors)
     browser.close()

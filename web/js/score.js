@@ -151,13 +151,19 @@ function initScore(root, abc) {
     tempo.type = "number"; tempo.min = 30; tempo.max = 240; tempo.value = state.qpm;
     tempo.className = "score-tempo";
     tempo.onchange = () => { state.qpm = Math.min(240, Math.max(30, Number(tempo.value) || 90)); restart(); };
+    const zoomLabel = document.createElement("span");
+    zoomLabel.className = "score-zoom";
     const bar = document.createElement("div");
     bar.className = "score-row";
     const zoomBy = (f) => { state.scale = Math.min(2, Math.max(0.5, state.scale * f)); draw(); save(); };
     bar.append(play, button("⏮", "Back to start", () => seek(0)), "♩ =", tempo,
-        button("−", "Zoom out", () => zoomBy(1 / 1.25)), button("+", "Zoom in", () => zoomBy(1.25)));
-    root.replaceChildren(bar, scoreChips("See", parts, show, () => { draw(); save(); }),
-        scoreChips("Hear", parts, hear, () => { restart(); save(); }), paper);
+        button("−", "Zoom out", () => zoomBy(1 / 1.25)), zoomLabel, button("+", "Zoom in", () => zoomBy(1.25)));
+    const controls = document.createElement("div");
+    controls.className = "score-controls";
+    controls.dataset.label = "experimental";
+    controls.append(bar, scoreChips("See", parts, show, () => { draw(); save(); }),
+        scoreChips("Hear", parts, hear, () => { restart(); save(); }));
+    root.replaceChildren(controls, paper);
     scoreRefreshers.set(root, () => {
         if (songShift() === state.shift) return;
         state.shift = songShift();
@@ -167,6 +173,7 @@ function initScore(root, abc) {
 
     // ---- drawing
     function draw() {
+        zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
         const shown = new Set(parts.filter((p) => show.has(p.name)).flatMap((p) => p.voices));
         const staffwidth = Math.max(300, paper.clientWidth / state.scale - 40);
         const [tune] = ABCJS.renderAbc(paper, scoreLayout(abc, shown), {
@@ -182,7 +189,8 @@ function initScore(root, abc) {
     }
 
     function seekToChar(char) {
-        const hit = state.timeline.find((e) => e.startChar <= char && char < e.endChar)
+        // the char arrays hold every voice's note at that time; startChar only the first voice's
+        const hit = state.timeline.find((e) => e.startCharArray.some((s, i) => s <= char && char < e.endCharArray[i]))
             ?? state.timeline.find((e) => e.startChar >= char);
         if (hit) seek(hit.milliseconds / 1000);
     }
