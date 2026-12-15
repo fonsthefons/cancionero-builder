@@ -169,9 +169,12 @@ def test_split_len_odd_gap():
 def test_lyrics():
     text = mscz.lyrics(mscz.convert(FIXTURE))
     # the score spells "Sion" without the accent
-    assert text.startswith("¡Hija de Sion, alégrate")
     assert "*" not in text and "~" not in text and "-" not in text
-    assert "\n\n1. Álzate y resplandece" in text
+    assert re.search(r"\n\n[^\n]*\n1\. Álzate y resplandece", text)
+    # a chord line sits above the words, each chord over the syllable it starts on
+    first, second = text.splitlines()[:2]
+    assert second.startswith("¡Hija de Sion, alégrate") and first.split()[:2] == ["Ab", "Bbm7"]
+    assert first.index("Bbm7") == second.index("Sion") + 1 or second[first.index("Bbm7")] != " "
 
 
 def test_add_scores(tmp_path, monkeypatch):

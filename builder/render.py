@@ -301,7 +301,7 @@ def song_html(song, controls, psalm=False, pills=None, sized=False):
         size = f"; --lines: {lines}; --verses: {verses}"
     lyrics = lyrics_html(song.body)
     if song.score:
-        lyrics = f'{score_html(song)}<details class="score-text"><summary>Text</summary>\n{lyrics}\n</details>'
+        lyrics = f'{score_html(song)}<details class="score-text"><summary>Letra</summary>\n{lyrics}\n</details>'
     return (
         f'<article class="song{" sized" if sized else ""}" id="{song.anchor}" data-title="{escape(song.title)}"{autor} '
         f'style="--chars: {lyrics_columns(song.body)}{size}">\n'
