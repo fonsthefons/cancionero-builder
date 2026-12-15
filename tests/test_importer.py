@@ -3,6 +3,9 @@ files, tag answers, lists, PDF helpers."""
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -10,8 +13,10 @@ sys.path.insert(0, str(ROOT))
 from builder.book import load_book  # noqa: E402
 from builder.songs import Song, load_song  # noqa: E402
 from builder.tags import Taxonomy  # noqa: E402
+from importer import batch  # noqa: E402
 from importer.ask import parse_tag_answer  # noqa: E402
 from importer.batch import read_list  # noqa: E402
+from importer.fetch import Blocked  # noqa: E402
 from importer.chords import Notation, could_be_chord  # noqa: E402
 from importer.clean import clean_song  # noqa: E402
 from importer.links import set_link  # noqa: E402
@@ -94,6 +99,26 @@ def test_lists(tmp_path):
     assert [(w.artist, w.title, w.version, w.added, w.kind) for w in items] == [
         ("Passenger", "Golden Leaves", 3, "2015-01-28", ""),
         ("Passenger", "All The Little Lights", 1, "2015-02-09", "Tab")]
+
+
+def test_add_list_known_link_and_blocked(tmp_path, monkeypatch):
+    book = make_book(tmp_path)
+
+    def choose(book, title, author, log):
+        if title == "Two":
+            raise Blocked("too many requests")
+        draft = SimpleNamespace(title=title, artist=author, capo=None)
+        cleaned = SimpleNamespace(body="G\nla", capo=None, notes=[])
+        return SimpleNamespace(url="https://x.y/z"), draft, cleaned, ""
+
+    monkeypatch.setattr(batch, "choose_from_search", choose)
+    monkeypatch.setattr(batch, "find_link", lambda *a: pytest.fail("searched for a known link"))
+    link = "https://open.spotify.com/track/abc"
+    wanted = [batch.Wanted("One", "A", link=link), batch.Wanted("Two", "B", link=link)]
+    with pytest.raises(Blocked):  # stops the run instead of marking the song uncertain
+        batch.add_list(book, tmp_path / "list.txt", wanted=wanted, report=tmp_path / "r.txt", pause=0)
+    assert load_song(tmp_path / "songs" / "one_a.md").link == link
+    assert "Two - B" not in (tmp_path / "r.txt").read_text(encoding="utf-8")
 
 
 def test_pdf_helpers():

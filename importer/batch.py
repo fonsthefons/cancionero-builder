@@ -71,6 +71,7 @@ class Wanted:
     added: str | None = None  # ISO date it was saved (UG lists)
     kind: str = ""  # UG: "", "Tab", "Power", "Guitar Pro", "Official"...
     line: int = 0
+    link: str = ""  # Spotify/YouTube link already known: no web search for one
 
     @property
     def from_ug_list(self):
@@ -308,6 +309,8 @@ def add_one(book, item, in_book, aliases, fixes, log):
 
     try:
         chosen = choose_from_ug(book, item, log) if item.from_ug_list else choose_from_search(book, title, author, log)
+    except (Blocked, SearchBusy):
+        raise  # still rate limited after every wait: stop the run, don't fail the next songs too
     except FetchError as e:
         return "uncertain", None, f"search failed ({e}); try again later"
     if isinstance(chosen, str):
@@ -324,7 +327,7 @@ def add_one(book, item, in_book, aliases, fixes, log):
         tags = {language: []}
         if not sure:
             language_note = f"language unclear, tagged {language}: check it"
-    link = find_link(title, "" if author.casefold() in NO_ARTIST else author, log)
+    link = item.link or find_link(title, "" if author.casefold() in NO_ARTIST else author, log)
 
     try:
         path = write_song(book, title, author, capo, link, tags, cleaned.body, item.added)
@@ -379,10 +382,12 @@ def record(report_file, section, entries):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def add_list(book, list_file, section=None, report=None, limit=None, pause=PAUSE, log=print):
-    """Add every song of a list. Returns (added paths, uncertain lines)."""
+def add_list(book, list_file, section=None, report=None, limit=None, pause=PAUSE, log=print, wanted=None):
+    """Add every song of a list (or of `wanted`, a [Wanted], instead of the file).
+    Returns (added paths, uncertain lines)."""
     aliases, fixes = load_aliases(book), load_fixes(book.title_fixes_file)
-    songs, repeats = without_repeats(book, read_list(list_file, section, warn=log), aliases, fixes)
+    wanted = wanted if wanted is not None else read_list(list_file, section, warn=log)
+    songs, repeats = without_repeats(book, wanted, aliases, fixes)
     for item, kept in repeats:
         log(f"Repeat: {item.label} (line {item.line}) -> using line {kept.line}")
     in_book = {book_key(song.title, song.autor or book.default_author or ""): path.stem
