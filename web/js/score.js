@@ -31,6 +31,8 @@ function scoreParts(abc) {
 // Keep only the shown voices in the %%score line (groups left empty are dropped);
 // the chord symbols go last on the first shown staff, so its voices keep their stems.
 function scoreLayout(abc, shown) {
+    // The author is shown by the page; numbered verses under one held note make a bar wider than the screen (they stay in the Text).
+    abc = abc.replace(/^C:.*\n/m, "").replace(/^w:\s*\d+\..*\n?/gm, "");
     const line = abc.match(/^%%score (.*)$/m);
     if (!line) return abc;
     let layout = line[1].replace(/[^\s(){}[\]|]+/g, (id) => (id !== "chords" && shown.has(id) ? id : ""));
@@ -166,7 +168,7 @@ function initScore(root, abc) {
     // ---- drawing
     function draw() {
         const shown = new Set(parts.filter((p) => show.has(p.name)).flatMap((p) => p.voices));
-        const staffwidth = Math.max(300, paper.clientWidth / state.scale - 24);
+        const staffwidth = Math.max(300, paper.clientWidth / state.scale - 40);
         const [tune] = ABCJS.renderAbc(paper, scoreLayout(abc, shown), {
             scale: state.scale, staffwidth, add_classes: true, visualTranspose: state.shift,
             wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: 4 },

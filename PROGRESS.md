@@ -59,7 +59,7 @@ Sources: `/Users/fons/Documents/programs/cancionero-builder/cancionero-coro-tmp/
   done: findings listed; none rated important left unfixed
   return: <= 10 lines: ranked findings
 
-- [ ] S6 Publish cancionero-coro on GitHub
+- [x] S6 Publish cancionero-coro on GitHub
   repo: /Users/fons/Documents/programs/hymn_books/cancionero-coro
   run: inline
   model: sonnet    effort: low
