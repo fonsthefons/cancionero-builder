@@ -527,10 +527,19 @@ def lyrics(abc):
             voice = m.group(1)
             first = first or voice
             if voice == first:
-                systems.append({})
+                systems.append({"w": {}, "m": {}})
         elif line.startswith("w:") and systems:
-            systems[-1].setdefault(voice, []).append(w_text(line[2:]))
-    chosen = [next(iter(s.values())) for s in systems if s]
+            systems[-1]["w"].setdefault(voice, []).append(line[2:])
+        elif systems and voice:
+            systems[-1]["m"][voice] = line
+    chosen = []
+    for s in systems:
+        for voice, ws in s["w"].items():  # the first voice that has words
+            chords = s["m"].get("chords")
+            # chords above the first line only: in numbered verses they would repeat for every verse
+            chosen.append([w_chords(ws[0], s["m"][voice], chords) if chords else w_text(ws[0])]
+                          + [w_text(w) for w in ws[1:]])
+            break
     blocks = []  # runs of systems with the same number of w: lines
     for lines in chosen:
         if blocks and len(blocks[-1][0]) == len(lines):
@@ -542,6 +551,56 @@ def lyrics(abc):
         verses = ["\n".join(sys_lines[i] for sys_lines in block) for i in range(len(block[0]))]
         out.append("\n\n".join(verses))
     return "\n\n".join(out) + "\n"
+
+
+ABC_TOKEN = re.compile(
+    r'"(?P<ann>[^"]*)"|!\w+!|\[\|\]|\[[A-Za-z]:[^\]]*\]|\((?P<p>\d+)(?::(?P<q>\d+))?(?::(?P<r>\d+))?'
+    r"|\[[^\]]+\](?P<bd>\d*(?:/\d*)?)|(?P<n>[\^_=]*[A-Ga-gzx][,']*)(?P<nd>\d*(?:/\d*)?)|\S")
+
+
+def abc_events(line):
+    """Notes of one ABC music line: [{t (eighths), rest, chords}]; tuplets scaled, bars and decorations skipped."""
+    out, t, scale, left, pending = [], Fraction(0), Fraction(1), 0, []
+
+    def length(s):
+        a, _, b = s.partition("/")
+        return Fraction(int(a or 1), int(b or 2) if "/" in s else 1)
+
+    for m in ABC_TOKEN.finditer(line):
+        if m["ann"] is not None:
+            if not m["ann"].startswith("^"):
+                pending.append(m["ann"])
+        elif m["p"]:
+            scale, left = Fraction(int(m["q"] or 2), int(m["p"])), int(m["r"] or m["p"])
+        elif m["bd"] is not None or m["n"]:
+            out.append({"t": t, "rest": bool(m["n"]) and m["n"] in ("z", "x"), "chords": pending})
+            t += length(m["bd"] if m["bd"] is not None else m["nd"]) * scale
+            pending = []
+            left -= 1
+            if left <= 0:
+                scale, left = Fraction(1), 0
+    return out
+
+
+def w_chords(w, music, chords):
+    """One w: line as text with a chord line above it: each chord of the chords voice goes over the
+    syllable of the first note that starts at or after it (a chord under a held note moves to the next
+    syllable). Words follow the notes one by one."""
+    notes = [e for e in abc_events(music) if not e["rest"]]
+    spots = [(e["t"], c) for e in abc_events(chords) for c in e["chords"]]
+    text, cols = "", []
+    for i, tok in enumerate(t for t in w.split() if t != "|"):
+        cols.append(len(text))
+        if tok in ("*", "_"):
+            continue
+        tok = tok.replace("~", " ").replace("_", "")
+        text += tok[:-1] if tok.endswith("-") else tok + " "
+    line = ""
+    for t, name in spots:
+        i = next((i for i, n in enumerate(notes) if n["t"] >= t), len(notes) - 1)
+        col = cols[i] if 0 <= i < len(cols) else len(text)
+        line = line.ljust(max(col, len(line) + 1 if line else 0)) + name
+    return f"{line}\n{text.strip()}" if line else text.strip()
 
 
 def w_text(w):
