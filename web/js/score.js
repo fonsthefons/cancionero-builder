@@ -31,8 +31,8 @@ function scoreParts(abc) {
 // Keep only the shown voices in the %%score line (groups left empty are dropped);
 // the chord symbols go last on the first shown staff, so its voices keep their stems.
 function scoreLayout(abc, shown) {
-    // The author is shown by the page; numbered verses under one held note make a bar wider than the screen (they stay in the Text).
-    abc = abc.replace(/^C:.*\n/m, "").replace(/^w:\s*\d+\..*\n?/gm, "");
+    // The title and author are shown by the page; numbered verses under one held note make a bar wider than the screen (they stay in the Text).
+    abc = abc.replace(/^[CT]:.*\n/gm, "").replace(/^w:\s*\d+\..*\n?/gm, "");
     const line = abc.match(/^%%score (.*)$/m);
     if (!line) return abc;
     let layout = line[1].replace(/[^\s(){}[\]|]+/g, (id) => (id !== "chords" && shown.has(id) ? id : ""));
@@ -175,12 +175,27 @@ function initScore(root, abc) {
     function draw() {
         zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
         const shown = new Set(parts.filter((p) => show.has(p.name)).flatMap((p) => p.voices));
-        const staffwidth = Math.max(50, paper.clientWidth / state.scale - 32); // abcjs adds 2 × 15 padding, then scales all
-        const [tune] = ABCJS.renderAbc(paper, scoreLayout(abc, shown), {
-            scale: state.scale, staffwidth, add_classes: true, visualTranspose: state.shift,
-            wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: 4 },
-            clickListener: (elem) => seekToChar(elem.startChar),
-        });
+        // root, not paper: abcjs resizes paper to the drawing, which would feed back into the width
+        const room = root.clientWidth;
+        let scale = state.scale, tune;
+        for (let pass = 0; pass < 3; pass++) {
+            const staffwidth = Math.max(50, room / scale - 32); // abcjs adds 2 × 15 padding, then scales all
+            // abcjs's own scale option does not shrink the width below 1, so it draws at 1 and the svg is scaled here
+            [tune] = ABCJS.renderAbc(paper, scoreLayout(abc, shown), {
+                staffwidth, add_classes: true, visualTranspose: state.shift,
+                wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: 4 },
+                clickListener: (elem) => seekToChar(elem.startChar),
+            });
+            const svg = paper.querySelector("svg");
+            const [w, h] = [svg.getAttribute("width"), svg.getAttribute("height")].map(parseFloat);
+            svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+            svg.setAttribute("width", w * scale);
+            svg.setAttribute("height", h * scale);
+            paper.style.width = "100%"; // abcjs sizes it to the drawing
+            const wide = w * scale;
+            if (wide <= room + 1) break;
+            scale *= room / wide; // a bar that cannot wrap is wider than the screen: shrink it to fit
+        }
         // abcjs counts qpm in beats (3/8 in 6/8, 1/2 in 2/2): 60 / beat makes 1 whole note = 1000 ms,
         // so ms = whole notes * 1000, the unit of scoreNotes and state.pos
         const timing = new ABCJS.TimingCallbacks(tune, { qpm: 60 / tune.getBeatLength() });
