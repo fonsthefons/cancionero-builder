@@ -47,7 +47,7 @@ def test_every_voice_has_the_same_bars(monkeypatch):
 
 def length(music):
     """Total length of an ABC voice in eighths; (p:q:r scales the next r notes by q/p."""
-    music = re.sub(r'"[^"]*"|![^!]*!|\[K:[^\]]*\]', "", music)
+    music = re.sub(r'"[^"]*"|![^!]*!|\[K:[^\]]*\]|\[\|\]', "", music)
     tot, scale, left = Fraction(0), Fraction(1), 0
     for m in re.finditer(r"\((\d+):(\d+):(\d+)|(\[[^\]]*\]|[_^=]*[A-Ga-gzx][,']*)(\d*)(/*)(\d*)", music):
         if m.group(1):
@@ -90,6 +90,75 @@ def test_back_to_back_tuplets_and_chord_ties(tmp_path):
     assert "[C-E]" in music["v1"]  # only the tied note of the chord is tied
     assert "(" not in music["chords"] and '"C"x2 x2' in music["chords"]
     assert length(music["v1"]) == length(music["chords"]) == 8
+
+
+def note(pitch, dur, extra=""):
+    step, octave = pitch
+    return f"<note><pitch><step>{step}</step><octave>{octave}</octave></pitch><duration>{dur}</duration>{extra}</note>"
+
+
+def word(text, syllabic="single"):
+    return f'<lyric number="1"><syllabic>{syllabic}</syllabic><text>{text}</text></lyric>'
+
+
+BEAM = '<beam number="1">{}</beam>'
+TRIP = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
+# 2/4, quarter = 6 ticks. Measure 1 (30 ticks, a chant line): "Al-" | beamed D E | triplet F G A | B half;
+# the bass holds C3 for 18 ticks then 12. Measure 2 is an ordinary 2/4 bar.
+CHANT = """<score-partwise><part-list><score-part id="P1"><part-name>S</part-name></score-part>
+<score-part id="P2"><part-name>B</part-name></score-part></part-list>
+<part id="P1"><measure number="1">
+<attributes><divisions>6</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+{c}{d}{e}{f}{g}{a}{b}</measure><measure number="2">{c2}{d2}</measure></part>
+<part id="P2"><measure number="1">
+<attributes><divisions>6</divisions><clef><sign>F</sign><line>4</line></clef></attributes>
+{h1}{h2}</measure><measure number="2">{h3}</measure></part></score-partwise>""".format(
+    c=note("C4", 6, word("Al", "begin")),
+    d=note("D4", 3, BEAM.format("begin") + word("za", "end")),
+    e=note("E4", 3, BEAM.format("end") + word("te")),
+    f=note("F4", 2, TRIP + BEAM.format("begin") + '<notations><tuplet type="start"/></notations>' + word("luz")),
+    g=note("G4", 2, TRIP + BEAM.format("continue") + word("y")),
+    a=note("A4", 2, TRIP + BEAM.format("end") + '<notations><tuplet type="stop"/></notations>' + word("paz")),
+    b=note("B4", 12, word("fin")), c2=note("C4", 6), d2=note("D4", 6),
+    h1=note("C3", 18), h2=note("C3", 12), h3=note("C3", 12))
+
+
+def bar_times(music):
+    """Where each invisible bar falls, in eighths from the start."""
+    pieces = music.split("[|]")[:-1]
+    return [sum(length(p) for p in pieces[:i + 1]) for i in range(len(pieces))]
+
+
+def notes(music):
+    """Written notes (a chord counts once): each takes one w: syllable."""
+    music = re.sub(r'"[^"]*"|![^!]*!|\[K:[^\]]*\]|\[\|\]|\(\d+:\d+:\d+', "", music)
+    return len(re.findall(r"\[[^\]]*\]|[_^=]*[A-Ga-g]", music))
+
+
+def test_long_measures_split_at_invisible_bars(tmp_path):
+    xml = tmp_path / "chant.musicxml"
+    xml.write_text(CHANT, encoding="utf-8")
+    abc = mscz.convert(xml)
+    music = bodies(abc)
+    # cut at 12 and 18 ticks (4 and 6 eighths): not after "Al-" (mid-word, the piece is short enough),
+    # not inside the beam D E or the triplet; the ordinary measure 2 is not cut
+    assert bar_times(music["v1"]) == bar_times(music["v2"]) == [4, 6, 10, 14]
+    assert "(3:2:3" in music["v1"].split("[|]")[1]  # the whole triplet after the first cut
+    assert "C,4- [|] C,2" in music["v2"]  # the held bass note is cut into tied notes
+    assert length(music["v1"]) == length(music["v2"]) == 14
+    [w] = [line for line in abc.splitlines() if line.startswith("w:")]
+    assert w.split()[1:] == ["Al-", "za", "te", "luz", "y", "paz", "fin", "*", "*"]
+
+
+def test_w_syllables_match_the_notes():
+    voice, n = None, 0
+    for line in mscz.convert(FIXTURE).splitlines():
+        if m := re.match(r"\[V:(\w+)\]$", line):
+            voice = m.group(1)
+        elif line.startswith("w:"):
+            assert len(line[2:].split(" ")) - line[2:].split(" ").count("") == n, (voice, line)
+        elif voice:
+            n = notes(line)
 
 
 def test_split_len_odd_gap():
