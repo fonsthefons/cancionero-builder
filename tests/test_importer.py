@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from builder.book import load_book  # noqa: E402
 from builder.songs import Song, load_song  # noqa: E402
 from builder.tags import Taxonomy  # noqa: E402
-from importer import batch, search  # noqa: E402
+from importer import batch, search, websearch  # noqa: E402
 from importer.ask import parse_tag_answer  # noqa: E402
 from importer.batch import read_list  # noqa: E402
 from importer.fetch import Blocked  # noqa: E402
@@ -131,6 +131,17 @@ def test_search_busy_reaches_the_caller(monkeypatch, ug_hits):
     monkeypatch.setattr(search, "ultimate_guitar", lambda *a: ug_hits)
     with pytest.raises(SearchBusy):  # not a plain FetchError, or the batch never waits
         search.search("Golden", "HUNTR/X", sites=["ultimate_guitar", "cifraclub"])
+
+
+def test_challenged_search_uses_the_browser(monkeypatch):
+    challenge = '<div class="anomaly-modal"></div>'
+    monkeypatch.setattr(websearch, "download", lambda url: challenge)
+    monkeypatch.setattr(websearch, "browser_download",
+                        lambda url: '<a class="result__a" href="https://x.y/song">Song</a>')
+    assert websearch.duckduckgo("song") == [websearch.Hit("https://x.y/song", "Song")]
+    monkeypatch.setattr(websearch, "browser_download", lambda url: challenge)
+    with pytest.raises(SearchBusy):
+        websearch.duckduckgo("song")
 
 
 def test_pdf_helpers():
