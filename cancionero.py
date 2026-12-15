@@ -7,6 +7,7 @@
     .venv/bin/python cancionero.py edit <book>     add and change songs in the browser (Ctrl+C stops it)
     .venv/bin/python cancionero.py add-list <book> <list.txt> [--section Want] [--report Checked.txt]
     .venv/bin/python cancionero.py add-pdf <book> <songbook.pdf> [--all] [--author A] [--section-tags] [--links]
+    .venv/bin/python cancionero.py add-score <book> <file.mscz|folder>   MuseScore scores → songs (needs MuseScore 4)
     .venv/bin/python cancionero.py links <book> [--ask]   find Spotify/YouTube links for songs without one
     .venv/bin/python cancionero.py tags <book> [--write]  list the book's tags (--write: all of them into tags.yaml)
     .venv/bin/python cancionero.py build <book>    rebuild index.html after editing songs by hand
@@ -246,6 +247,15 @@ def cmd_add_pdf(args):
     return 0
 
 
+def cmd_add_score(args):
+    from importer.mscz import add_scores
+
+    book = open_book(args.book)
+    if add_scores(book, args.path):
+        build_and_report(book)
+    return 0
+
+
 def cmd_links(args):
     from importer.links import fill_links
 
@@ -346,6 +356,8 @@ WORK ON AN EXISTING BOOK
                            (songs to check go to my-book/import-report.txt)
   Add a list of songs:     {RUN} add-list my-book list.txt
                            (one song per line: Title - Artist)
+  Add MuseScore scores (a .mscz, or a folder of them; choir score + lyrics):
+                           {RUN} add-score my-book song.mscz
   Find Spotify/YouTube links for songs without one:
                            {RUN} links my-book
   Add or edit one song in the browser (chords, melody, tab, tags):
@@ -458,6 +470,11 @@ def build_parser():
     c.add_argument("--links", action="store_true", help="look up Spotify/YouTube links (slow)")
     c.add_argument("--no-build", action="store_true")
     c.set_defaults(run=cmd_add_pdf)
+
+    c = sub.add_parser("add-score", help="add MuseScore scores (.mscz): choir score + lyrics")
+    c.add_argument("book", **BOOK)
+    c.add_argument("path", type=Path, help="a .mscz file, or a folder: every .mscz in it")
+    c.set_defaults(run=cmd_add_score)
 
     c = sub.add_parser("links", help="find Spotify/YouTube links for songs without one")
     c.add_argument("book", **BOOK)

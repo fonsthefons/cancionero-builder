@@ -13,7 +13,7 @@ from .text import spanish_sort_key
 # Frontmatter fields a song may use. Anything else is reported as an error,
 # which catches typos and mis-indented YAML.
 REQUIRED_FIELDS = {"title"}
-OPTIONAL_FIELDS = {"key", "autor", "capo", "link", "added", "song_tags", "horas", "melody", "tab", "ignore", "semitono"}
+OPTIONAL_FIELDS = {"key", "autor", "capo", "link", "added", "song_tags", "horas", "melody", "score", "tab", "ignore", "semitono"}
 # tab-melody-check: the tab covers only the first notes of the melody; long-lines-check and
 # far-chords-check: build warnings (builder/build.py) the song is fine without
 IGNORABLE_CHECKS = ("tab-melody-check", "long-lines-check", "far-chords-check")
@@ -36,6 +36,7 @@ class Song:
     added: str | None = None  # day the song was added; not shown
     horas: list = field(default_factory=list)  # slot patterns in horas.yaml, as written
     melody: str | None = None  # ABC notation body ("K:D\n...") shown as a staff
+    score: str | None = None  # full ABC tune (X:, V:, %%score), drawn by web/js/score.js
     tab: str | None = None  # guitar tab, one "fret/string" per melody note
     ignore: list = field(default_factory=list)  # IGNORABLE_CHECKS skipped
     semitono: dict = field(default_factory=dict)  # parse_semitono's result, 1-based as written
@@ -220,6 +221,7 @@ def load_song(path):
         added=optional_text(meta.get("added")),
         horas=parse_horas(meta.get("horas")),
         melody=melody,
+        score=optional_text(meta.get("score")),
         tab=tab,
         ignore=ignore,
         semitono=parse_semitono(meta.get("semitono")),

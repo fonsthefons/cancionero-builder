@@ -1,0 +1,8 @@
+.score-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.3rem 0; }
+.score-label { min-width: 2.5rem; font-size: 0.85rem; opacity: 0.7; }
+.score-button, .score-chip { font: inherit; min-width: 2.4rem; min-height: 2.4rem; padding: 0 0.7rem; border: 1px solid #888; border-radius: 1.2rem; background: transparent; color: inherit; }
+.score-chip[aria-pressed="true"] { background: #2a6; color: #fff; border-color: #2a6; }
+.score-tempo { width: 4rem; min-height: 2.4rem; font: inherit; }
+.score-paper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.score-paper svg { max-width: none; }
+.score-now { fill: #d40; stroke: #d40; }

@@ -263,6 +263,20 @@ def test_semitono(tmp_path):
             load_song(book.songs_dir / "a.md")
 
 
+def test_score_only_when_a_song_has_one(tmp_path):
+    score = "score: |\n  X:1\n  K:C\n  V:1\n  CDEF\n"
+    build_book(write_book(tmp_path / "with", songs={"a": SONG.format(title="Uno", extra=score)}))
+    build_book(write_book(tmp_path / "without", songs={"a": SONG.format(title="Uno", extra="")}))
+    with_html = (tmp_path / "with" / "index.html").read_text(encoding="utf-8")
+    without = (tmp_path / "without" / "index.html").read_text(encoding="utf-8")
+    markers = ["// Choir score", "ABCJS", '<div class="score"', ".score-chip {"]
+    assert all(m in with_html for m in markers)
+    assert '<details class="score-text">' in with_html
+    assert not any(m in without for m in markers)
+    with pytest.raises(SongError, match="unknown field"):
+        build_book(write_book(tmp_path / "bad", songs={"a": SONG.format(title="Uno", extra="scor: x\n")}))
+
+
 MELODY = 'melody: |\n  K:D\n  "D"F8 "A"G A | "Em"F2 z E D\ntab: {tab}\n'
 
 

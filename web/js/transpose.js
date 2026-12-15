@@ -191,6 +191,7 @@ function renderChords(song) {
     song.style.setProperty("--chars", widest);
     // melody.js is only in books with melodies, so name refreshMelody only when there is one.
     song.querySelectorAll(".melody").forEach((melody) => refreshMelody(melody));
+    if (typeof refreshScore === "function") refreshScore(song); // score.js: only in books with scores
 }
 
 function setTranspose(song, shift) {
