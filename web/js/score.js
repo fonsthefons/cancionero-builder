@@ -175,7 +175,7 @@ function initScore(root, abc) {
     function draw() {
         zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
         const shown = new Set(parts.filter((p) => show.has(p.name)).flatMap((p) => p.voices));
-        const staffwidth = Math.max(300, paper.clientWidth / state.scale - 40);
+        const staffwidth = Math.max(50, paper.clientWidth / state.scale - 32); // abcjs adds 2 × 15 padding, then scales all
         const [tune] = ABCJS.renderAbc(paper, scoreLayout(abc, shown), {
             scale: state.scale, staffwidth, add_classes: true, visualTranspose: state.shift,
             wrap: { minSpacing: 1.8, maxSpacing: 2.7, preferredMeasuresPerLine: 4 },
