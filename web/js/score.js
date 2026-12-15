@@ -191,7 +191,7 @@ function initScore(root, abc) {
             svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
             svg.setAttribute("width", w * scale);
             svg.setAttribute("height", h * scale);
-            paper.style.width = "100%"; // abcjs sizes it to the drawing
+            paper.removeAttribute("style"); // abcjs fixes its height to the unscaled drawing and clips the rest
             const wide = w * scale;
             if (wide <= room + 1) break;
             scale *= room / wide; // a bar that cannot wrap is wider than the screen: shrink it to fit

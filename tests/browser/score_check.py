@@ -136,6 +136,10 @@ with sync_playwright() as p:
         sw, cw = page.evaluate(OVERFLOW)
         page_w = page.evaluate("() => [document.documentElement.scrollWidth, innerWidth]")
         check("zoomed in: no sideways scroll", sw <= cw + 1 and page_w[0] <= page_w[1], (sw, cw, page_w))
+        # the Text below must not cut the staves
+        cut = page.evaluate(f"() => document.querySelector('{MARIA} .score-paper svg').getBoundingClientRect().bottom"
+                            f" - document.querySelector('{MARIA} .score-paper').getBoundingClientRect().bottom")
+        check("zoom: staves not cut at the bottom", cut <= 1, cut)
 
     check("no page errors", not errors, errors)
     browser.close()
