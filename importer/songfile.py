@@ -40,7 +40,7 @@ def free_path(songs_dir, name):
 # ---------- the song file ----------
 
 def song_file(book, title, autor, capo, link, tags, body, added=None, horas=(), melody=None, tab=None, ignore=(),
-              key=None, semitono=None):
+              key=None, semitono=None, score=None):
     """Text of a song file. The book's own artist isn't written (it's the default).
     key: kept as it was (the build adds one to songs without it).
     semitono: parse_semitono's dict, written only when not empty."""
@@ -73,6 +73,9 @@ def song_file(book, title, autor, capo, link, tags, body, added=None, horas=(), 
     if melody:
         lines.append("melody: |")
         lines.extend(f"  {line}".rstrip() for line in melody.split("\n"))
+    if score and score.strip():
+        lines.append("score: |")
+        lines.extend(f"  {line}".rstrip() for line in score.strip().split("\n"))
     if tab and tab.strip():
         lines.append(f"tab: {json.dumps(tab.strip(), ensure_ascii=False)}")
     if ignore:
@@ -99,7 +102,7 @@ def checked_write(path, text, target=None):
 
 def write_song(book, title, autor, capo, link, tags, body, added=None, **more):
     """Write a new song file; returns its path. Raises SongError (and writes
-    nothing) if the file wouldn't be a valid song. more: horas, melody, tab, ignore, key."""
+    nothing) if the file wouldn't be a valid song. more: horas, melody, score, tab, ignore, key."""
     book.songs_dir.mkdir(parents=True, exist_ok=True)
     path = free_path(book.songs_dir, song_name(book, title, autor))
     checked_write(path, song_file(book, title, autor, capo, link, tags, body, added, **more))

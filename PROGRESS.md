@@ -1,5 +1,84 @@
 # Progress
 
+## Plan: coro-scores (2026-12-15)
+Goal: a new book `cancionero-coro` whose songs are full choir scores (piano + SATB, chords) drawn and played with abcjs, built by this builder with book features (tags, search, session, transpose, one-song view). Out of scope: soundfont playback (docs/future-work.md), printing scores, online-editor (cloud/) support for scores, Spanish chord notation in scores, converting scores other than MuseScore exports.
+Branch: feature/coro-scores
+
+Decisions (user, 2026-12-15): reuse this builder, not a new project; ABC in frontmatter `score: |` (like `melody:`); body = plain lyrics taken from the score's w: lines (search, slides, text view); input is .mscz, exported to MusicXML by MuseScore's command line; the score follows the book's own per-song transpose (no ♭/♯ in the score bar); playback = organ tones per voice (no soundfont); plan ends by publishing the book on GitHub.
+Defaults (mine): import command `cancionero.py add-score <book> <file.mscz|folder>`; the .mscz is copied to the book's `sources/`; the converter always writes a `V:chords` voice of invisible rests (`x`) carrying the chord symbols, which score.js overlays on the top shown staff, so chords survive hiding Piano; See / Hear choices and zoom are kept per book in localStorage; one score plays at a time; lyrics body shown under the score in a closed `<details>` ("Text"); song `key` from the ABC `K:`.
+Prototype (done, uncommitted): `web/js/score.js`, `web/score.css`, `docs/future-work.md`, ARCHITECTURE.md line; test page `scratch/coro/score.html` (+ `maria_abc.js` from `scratch/coro/make_abc_js.py`), headless checks `scratch/coro/score_shot.py` / `score_check.py` (start their own HTTP server on a free port; webkit). Facts found: abcjs draws voices left out of `%%score`, so hidden voices are cut from the ABC (score.js `scoreLayout`); `TimingCallbacks` at qpm 240 gives 1000 ms per whole note (seek/highlight rely on it); `tune.setUpAudio().tracks` gives per-track notes with `start`/`duration` in whole notes and `startChar` (voice found from the preceding `[V:id]`); `fetch` fails on file:// so data must be inline.
+Sources: `/Users/fons/Documents/programs/cancionero-builder/cancionero-coro-tmp/` (untracked: one .mscz + its PDF). MuseScore: `/Applications/MuseScore 4.app/Contents/MacOS/mscore -o out.musicxml in.mscz`.
+
+- [x] S1 Importer: .mscz → song .md
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: -
+  context: scratch/coro/to_abc.py (whole; the working converter, gitignored), importer/songfile.py, importer/pdf_add.py (how a file-based add writes songs), cancionero.py lines 1-30, 226-300 (cmd_add_list / cmd_add_pdf / cmd_score and the argparse setup), ui.json + tests/test_ui_parity.py (a new command may need a ui.json entry or an `intended` note)
+  do: Move the converter to `importer/mscz.py` (convert(musicxml_path) -> abc, unchanged output except below; drop the test-page writer). Add: export .mscz → MusicXML with the mscore path above into a temp file under the book-independent TMPDIR; a `V:chords` voice (header `V:chords` with no name, body of `x` rests of the same lengths as the chord-carrying voice, with all `"Chord"` symbols moved there from v1) placed in `%%score` inside the first staff's group; lyrics(abc) -> plain text from the w: lines of the top singing voice (join syllables at "-", "~" → space, drop "*" and "_", one line per ABC line, blank line between verses/sections when obvious). `cancionero.py add-score <book> <path>`: each .mscz (a file or every .mscz in a folder) → songs/<song_name>.md with frontmatter title (ABC T:), autor (C:), key (K:), score (block scalar), body = lyrics; copy the .mscz to `<book>/sources/`; skip with a message if the song file exists. Add the command to help.sh/ help text. Tests `tests/test_mscz.py`: convert scratch-free fixture — copy `scratch/coro/maria.musicxml` to `tests/fixtures/maria.musicxml` and check: 8 singing/piano voices + chords voice, chords voice has the chord symbols and v1 has none, every voice's bar count equal, lyrics start "¡Hija de Sión, alégrate". No mscore call in tests.
+  done: `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python -m pytest /Users/fons/Documents/programs/cancionero-builder/tests/test_mscz.py /Users/fons/Documents/programs/cancionero-builder/tests/test_ui_parity.py -q` passes
+  return: <= 10 lines: files changed, done result, the command's exact usage, anything surprising in the converter
+
+- [x] S2 Builder: `score:` field and page output
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: sonnet    effort: medium
+  after: -
+  context: builder/songs.py lines 14-45, 180-230; builder/render.py lines 255-310, 366-413; tests/test_builder.py lines 60-100, 266-290 (write_book helper, melody tests)
+  do: songs.py: add `score` to OPTIONAL_FIELDS and Song (`score: str | None = None  # full ABC tune (X:, V:, %%score), drawn by web/js/score.js`), loaded with optional_text like melody. render.py: `score_html(song)` → `<div class="score" data-abc="{escape(abc)}"></div>`; in song_html a song with a score shows the score div, then its lyrics inside `<details class="score-text"><summary>Text</summary>…</details>` instead of open lyrics. render_book: `scores = any(song.score for song in songs)`; score.js only when scores (add to `skip` otherwise), abcjs vendor also when scores (`if melodies or scores`), css gets `read("score.css")` appended only when scores. Tests in test_builder.py: a book with a score song has score.js, abcjs, `.score` div and score.css rules; a book without has none of them; unknown keys still rejected.
+  done: `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python -m pytest /Users/fons/Documents/programs/cancionero-builder/tests/test_builder.py -q` passes
+  return: <= 10 lines: files changed, done result, anything surprising
+
+- [x] S3 score.js in the book
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:implementer
+  model: opus    effort: high
+  after: S1, S2
+  context: web/js/score.js (whole), web/score.css, web/js/melody.js lines 231-258 (lazy draw pattern), web/js/transpose.js lines 175-210, web/js/one-song.js (how songs are shown/hidden), web/js/core.js (BOOK.storagePrefix, storage helpers: grep `storagePrefix`), tests/browser/one_song_check.py (pattern for a browser check)
+  do: Turn the prototype into the book version: on load, every `.song .score` gets `initScore` lazily (IntersectionObserver like melody.js, draw when near screen). Remove the ♭/♯ buttons; the shift is `Number(song.dataset.transpose || 0)` for drawing (visualTranspose) and playback; transpose.js calls `refreshScore(song)` next to refreshMelody, guarded with `typeof refreshScore === "function"`. `scoreLayout`: put the `chords` voice in the group of the first shown staff, and never offer `chords` as a part chip (scoreParts skips it). Starting one score stops any other playing score. Persist See/Hear part names and zoom in localStorage under `BOOK.storagePrefix + "score"` (unknown names ignored). Keep the click-to-seek, tempo box (♩ =, default from Q: or 90) and pause behaviour. Move ARCHITECTURE.md's score.js line from "prototype" to the real description. Add `tests/browser/score_check.py` (build a book under scratch/ with one score song from tests/fixtures; webkit at 390px: score draws, hiding Piano leaves the chord symbols (`.abcjs-chord` count > 0) and fewer staves, tapping a note lights notes, transpose button changes the drawn key, play then pause toggles the button, no page errors).
+  done: `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python /Users/fons/Documents/programs/cancionero-builder/tests/browser/score_check.py` prints all checks OK
+  return: <= 10 lines: files changed, done result, anything surprising
+
+- [x] S4 Create the cancionero-coro book (local)
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: inline
+  model: sonnet    effort: medium
+  after: S3, S5
+  context: cancionero.py cmd_new (lines 113-175) for the settings/flags; builder/book.py lines 70-100 (setting names)
+  do: Create `/Users/fons/Documents/programs/hymn_books/cancionero-coro` with create_book (github=False), settings: title "Cancionero Coro", lang es, one_song_view: true; tags.yaml with a starter tag (e.g. "Marianas") — the user adds real folders later. Import every .mscz in `cancionero-coro-tmp/` with `add-score`, tag them, build. Run the S3 browser check against this book's index.html too (or a variant pointing at it). Add `cancionero-coro` to ~/Documents/programs/CLAUDE.md Map line for hymn_books. Then commit the builder branch (S1-S3 + docs), open the PR, merge, pull main (repo git rules).
+  done: `/Users/fons/Documents/programs/cancionero-builder/.venv/bin/python /Users/fons/Documents/programs/cancionero-builder/cancionero.py build /Users/fons/Documents/programs/hymn_books/cancionero-coro` succeeds and the browser check passes on it; builder PR merged
+  return: <= 10 lines
+
+- [x] S5 Review
+  repo: /Users/fons/Documents/programs/cancionero-builder
+  run: agent:reviewer
+  model: opus    effort: high
+  after: S3
+  context: `git diff main...feature/coro-scores`
+  do: Review for: converter parsing edge cases (ties, tuplets, voice changes, repeats/endings vs bar counts), the chords voice staying aligned, score.js playback timing after seek/tempo/transpose changes, localStorage values from older versions, scripts/CSS leaking into books without scores. Report ranked findings; fixes go back to S1/S3 before S4's merge.
+  done: findings listed; none rated important left unfixed
+  return: <= 10 lines: ranked findings
+
+- [ ] S6 Publish cancionero-coro on GitHub
+  repo: /Users/fons/Documents/programs/hymn_books/cancionero-coro
+  run: inline
+  model: sonnet    effort: low
+  after: S4
+  context: builder/create.py lines 155-163 (the gh repo create + Pages calls)
+  do: The user approved publishing (2026-12-15). Create the public GitHub repo `cancionero-coro` from the local book and turn on Pages, with the same `gh repo create … --source … --push` and `gh api … /pages` calls create_book makes (set `url` in book.yaml to the Pages URL and rebuild first). Check the Pages URL loads (gh api repos/<owner>/cancionero-coro/pages shows status built).
+  done: `gh api repos/{owner}/cancionero-coro/pages --jq .status` prints `built`
+  return: <= 10 lines: repo URL, Pages URL
+
+Escalation: a failed step is retried once one level higher (low → medium → high, then sonnet → opus) with the failure in its brief; failing again, or no longer fitting the code, it goes under "Blocked" with the reason; continue with steps that don't depend on it.
+
+### Run log
+- S2 2026-12-15: test_builder.py 44 passed (verified).
+- S1 2026-12-15: test_mscz + ui_parity pass (verified); review fixes: tuplet/chords-voice alignment, split_len no crash, per-note ties.
+- S3 2026-12-15: score_check.py all passed (fixed S1 bug: tuplets in V:chords crashed abcjs).
+- S5 2026-12-15: 10 findings; fixed 1-4, 8, 10 (organNote clash, qpm from beat length, chords after triplets, formula.js null guard, resize). Left (not important, known limits): chords at own positions under held notes (5), mid-piece key/meter changes and minor keys (7), verse order when a verse has only `*` in a system (9).
+- S4 2026-12-15: hymn_books/cancionero-coro created (one_song_view, tag marianas), 1 song via add-score (real mscore export worked); scratch/coro_book_check.py: draws after tapping the song (18 staves, 27 chords, no errors). 117 pytest pass.
+- S1 2026-12-15: importer/mscz.py (converter from scratch/coro/to_abc.py + V:chords voice + lyrics() + add_scores), `cancionero.py add-score`, song_file `score=`, editor keeps `score` on save; tests/test_mscz.py + fixture tests/fixtures/maria.musicxml; full suite 114 passed.
+
 ## 2026-12-14 — one-song view live on pagano (PR #110; pagano PR #3)
 - book.yaml `one_song_view: true` adds `web/js/one-song.js` (last); off by default, on in pagano only.
 - CI build passed; `scratch/one_song_check.py` on the built pagano page: no errors.

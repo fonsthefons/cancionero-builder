@@ -63,6 +63,7 @@ const psalmLyrics = new WeakMap();
 
 function setPsalmChords(psalm, id) {
     const lyrics = psalm.querySelector(":scope > .lyrics");
+    if (!lyrics) return; // a score song: its lyrics are in <details class="score-text"> (render.py)
     if (!psalmLyrics.has(psalm)) psalmLyrics.set(psalm, lyrics.innerHTML);
     lyrics.innerHTML = psalmLyrics.get(psalm);
     const f = formulaBars.get(id);
@@ -164,7 +165,7 @@ const letters = (text) => normalizeText(text).replace(/[^a-zñ]+/g, " ").trim();
 // A verse with the psalm's own bars for that size (ex.bars) counts as fitting.
 function formulaFit(psalm) {
     const box = document.createElement("div");
-    box.innerHTML = psalmLyrics.get(psalm) ?? psalm.querySelector(":scope > .lyrics").innerHTML;
+    box.innerHTML = psalmLyrics.get(psalm) ?? psalm.querySelector(":scope > .lyrics")?.innerHTML ?? "";
     const verses = [...box.querySelectorAll(".verse")].map((verse) => [...verse.children].map((line) => line.textContent));
     const ex = semitonoExceptions(psalm);
     const own = (lines, v, size) => ownBars(lines, size, ex, v + 1);

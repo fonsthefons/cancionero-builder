@@ -262,7 +262,12 @@ def melody_html(song):
     return f'<div class="melody" data-abc="{escape(abc)}" data-tab="{escape(song.tab or "")}"></div>\n'
 
 
-PLAY_HTML = '<button class="melody-play" aria-label="Play melody">▶ Melody</button>\n'
+def score_html(song):
+    """Choir score, drawn by web/js/score.js (abcjs)."""
+    return f'<div class="score" data-abc="{escape(song.score)}"></div>\n'
+
+
+PLAY_HTML ='<button class="melody-play" aria-label="Play melody">▶ Melody</button>\n'
 
 
 def with_play(controls):
@@ -294,6 +299,9 @@ def song_html(song, controls, psalm=False, pills=None, sized=False):
     if sized:
         lines, verses = lyric_rows(song.body)
         size = f"; --lines: {lines}; --verses: {verses}"
+    lyrics = lyrics_html(song.body)
+    if song.score:
+        lyrics = f'{score_html(song)}<details class="score-text"><summary>Text</summary>\n{lyrics}\n</details>'
     return (
         f'<article class="song{" sized" if sized else ""}" id="{song.anchor}" data-title="{escape(song.title)}"{autor} '
         f'style="--chars: {lyrics_columns(song.body)}{size}">\n'
@@ -303,7 +311,7 @@ def song_html(song, controls, psalm=False, pills=None, sized=False):
         f"{controls}\n"
         f"{PSALM_HTML if psalm else ''}"
         f"{melody_html(song)}"
-        f"{lyrics_html(song.body)}\n"
+        f"{lyrics}\n"
         "</article>"
     )
 
@@ -374,15 +382,17 @@ def render_book(book, songs, groups, web_dir, horas=None):
     # abcjs (480 kB) and melody.js only in books with a song `melody:`.
     # formula-core.js and formula.js only in books with psalm fórmulas (book.yaml psalm_tags / formula_tag).
     melodies = any(song.melody for song in songs)
+    scores = any(song.score for song in songs)  # score.js and score.css only then
     psalms, formulas = formula_choices(book, groups, horas)
     # progress.js only in books with book.yaml progress: true.
     skip = ({"core.js", "one-song.js"} | (set() if melodies else {"melody.js"})
+            | (set() if scores else {"score.js"})
             | (set() if formulas else {"formula-core.js", "formula.js"})
             | (set() if book.progress else {"progress.js"}))
     scripts = [web / "js" / "core.js"] + sorted(p for p in (web / "js").glob("*.js") if p.name not in skip)
     if book.one_song_view:  # last: it wraps what the other scripts set up
         scripts.append(web / "js" / "one-song.js")
-    if melodies:
+    if melodies or scores:
         scripts.insert(0, web / "vendor" / "abcjs-basic-min.js")
     controls = read("song-controls.html").strip()
     pills = tag_pills(groups) if book.tag_pills else {}
@@ -398,7 +408,7 @@ def render_book(book, songs, groups, web_dir, horas=None):
             "notation_setting": read("parts/notation-setting.html").rstrip("\n") if book.notation_setting else "",
             "cover": cover_html(book),
             "book_json": book_json(book, formulas),
-            "css": read("styles.css") + pills_css(pills),
+            "css": read("styles.css") + (read("score.css") if scores else "") + pills_css(pills),
             "scripts": "\n".join(
                 f"<script>\n{p.read_text(encoding='utf-8')}</script>" for p in scripts
             ),

@@ -21,6 +21,9 @@ cancionero-builder: builds song-book websites (one folder + GitHub Pages per boo
   .venv/bin/python cancionero.py add-pdf mybook book.pdf
       import a PDF songbook
 
+  .venv/bin/python cancionero.py add-score mybook song.mscz   (or a folder of .mscz)
+      add MuseScore scores: songs/<song>.md with the choir score + lyrics, the .mscz kept in sources/ (needs MuseScore 4)
+
   .venv/bin/python cancionero.py links mybook
       find Spotify/YouTube links for songs that have none
 

@@ -241,7 +241,7 @@ def api_save(book, data):
         # a page that doesn't send semitono (an older one) keeps the song's
         fields["semitono"] = parse_semitono(data["semitono"]) if "semitono" in data else old.semitono
         update_song(book, path, {**fields, "tags": save_tags(book, taxonomy, picked), "added": old.added,
-                                 "key": old.key})
+                                 "key": old.key, "score": old.score})
     else:
         found = existing_song(book, title)
         if found and not data.get("force"):
