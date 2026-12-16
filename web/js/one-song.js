@@ -1,6 +1,6 @@
 // One-song view (book.yaml one_song_view: true; this file is only added then, last).
-// The contents stay on top; under them only the last tapped song and then the Sing
-// Session's songs, in session order. Every other song stays in the page but
+// The contents stay on top; under them only the Sing Session's songs, in session order,
+// after the last tapped song if it isn't one of them. Every other song stays in the page but
 // display:none, so the page is short (iOS Safari crashes scrolling to the top of a
 // very tall page) and the other scripts still find it. Printing shows them all.
 (() => {
@@ -17,7 +17,7 @@
     }` }));
     const isSong = (id) => Boolean(document.getElementById(id)?.matches("main.songs > .song"));
     const onScreen = () => [...main.querySelectorAll(":scope > .open")].sort((a, b) => a.style.order - b.style.order);
-    let picked = null; // the last tapped song: always first
+    let picked = null; // the last tapped song: first, unless the session has it
     let tourSong = null; // the tutorial's example song, while its step shows
     let pressed = null; // the song whose Session button is being handled
 
@@ -34,7 +34,8 @@
     }
 
     function show(from = hold()) {
-        const want = [...new Set([tourSong, picked, ...session].filter(Boolean))].map((id) => document.getElementById(id));
+        const first = session.includes(picked) ? null : picked;
+        const want = [...new Set([tourSong, first, ...session].filter(Boolean))].map((id) => document.getElementById(id));
         onScreen().forEach((song) => song.classList.remove("open"));
         want.forEach((song, i) => {
             song.classList.add("open");
