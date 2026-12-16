@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-16 — playlists: "Songs from" an existing playlist (branch feature/playlist-from)
+
+`web/playlists/index.html`: the start form can limit the songs to one playlist. Checked with `scratch/playlist_from_check.py` (WebKit); pytest 124 passed.
+
 ## Plan: coro-scores (2026-12-15)
 Goal: a new book `cancionero-coro` whose songs are full choir scores (piano + SATB, chords) drawn and played with abcjs, built by this builder with book features (tags, search, session, transpose, one-song view). Out of scope: soundfont playback (docs/future-work.md), printing scores, online-editor (cloud/) support for scores, Spanish chord notation in scores, converting scores other than MuseScore exports.
 Branch: feature/coro-scores

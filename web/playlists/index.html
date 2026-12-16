@@ -24,6 +24,7 @@
 <form id="pick" class="row">
   <select id="existing" aria-label="Existing playlist"><option value="">New playlist…</option></select>
   <input id="name" placeholder="New playlist name" aria-label="New playlist name">
+  <label>Songs from <select id="from"><option value="">the whole book</option></select></label>
   <button>Start</button>
 </form>
 
@@ -56,6 +57,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let data, name, id, at, choices; // choices: {song id: true/false}, not yet saved
+let from = ""; // a playlist id: only its songs are shown
 
 async function api(path, body) {
   const response = await fetch(path, body && {
@@ -102,11 +104,17 @@ function nextArtist() {
   go(next < 0 ? data.songs.length - 1 : next);
 }
 
+function narrow() {
+  if (from) data.songs = data.songs.filter((s) => s.playlists.includes(from));
+  $("artists").replaceChildren(...[...new Set(data.songs.map((s) => s.autor))].map((a) => new Option(a || "(no artist)", a)));
+}
+
 async function load() {
   data = await api("/api/data");
-  $("existing").replaceChildren(new Option("New playlist…", ""),
-    ...data.playlists.map((p) => new Option(p.label, p.id)));
-  $("artists").replaceChildren(...[...new Set(data.songs.map((s) => s.autor))].map((a) => new Option(a || "(no artist)", a)));
+  const options = () => data.playlists.map((p) => new Option(p.label, p.id));
+  $("existing").replaceChildren(new Option("New playlist…", ""), ...options());
+  $("from").replaceChildren(new Option("the whole book", ""), ...options());
+  narrow();
 }
 
 $("existing").onchange = () => { $("name").hidden = !!$("existing").value; };
@@ -117,6 +125,13 @@ $("pick").onsubmit = (event) => {
   const found = data.playlists.find((p) => p.id === ($("existing").value || slug(typed)));
   if (!found && !slug(typed)) return;
   [name, id] = found ? [found.label, found.id] : [typed, slug(typed)];
+  from = $("from").value;
+  if (from && !data.songs.some((s) => s.playlists.includes(from))) {
+    $("log").textContent = "That playlist has no songs.";
+    return;
+  }
+  $("log").textContent = "";
+  narrow();
   const saved = JSON.parse(localStorage.getItem(store()) || "{}");
   choices = saved.choices || {};
   at = Math.max(0, data.songs.findIndex((s) => s.id === saved.last));

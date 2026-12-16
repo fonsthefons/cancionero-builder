@@ -16,7 +16,7 @@ cancionero-builder: builds song-book websites (one folder + GitHub Pages per boo
       add or edit one song in a browser page (chords, melody, tab, tags); saves rebuild, Ctrl+C stops
 
   .venv/bin/python cancionero.py playlists mybook
-      playlists in a browser page: songs one at a time by artist, y/n; Save, or Save and publish
+      playlists in a browser page: songs one at a time by artist, y/n; "Songs from" limits them to one playlist; Save, or Save and publish
 
   .venv/bin/python cancionero.py add-list mybook list.txt
       add a list of songs without questions
