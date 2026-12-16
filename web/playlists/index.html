@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playlists · {{BOOK}}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; text-align: center; }
+  select, input, button { font: inherit; padding: .4rem .7rem; }
+  #card { border: 1px solid #8886; border-radius: 12px; padding: 2rem 1rem; margin: 1rem 0; }
+  #title { font-size: 1.6rem; margin: .3rem 0; }
+  #state { min-height: 1.4em; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin: .8rem 0; }
+  pre { white-space: pre-wrap; text-align: left; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Playlists · {{BOOK}}</h1>
+
+<form id="pick" class="row">
+  <select id="existing" aria-label="Existing playlist"><option value="">New playlist…</option></select>
+  <input id="name" placeholder="New playlist name" aria-label="New playlist name">
+  <button>Start</button>
+</form>
+
+<div id="work" hidden>
+  <p id="count"></p>
+  <div id="card">
+    <div id="autor"></div>
+    <div id="title"></div>
+    <div id="state" aria-live="polite"></div>
+  </div>
+  <div class="row">
+    <button id="yes">Yes (y)</button>
+    <button id="no">No (n)</button>
+  </div>
+  <div class="row">
+    <button id="back">← Back</button>
+    <button id="next">Leave as is →</button>
+    <button id="skip">Next artist (a)</button>
+  </div>
+  <p><label>Jump to artist <select id="artists"></select></label></p>
+  <div class="row">
+    <button id="save">Save</button>
+    <button id="publish">Save and publish</button>
+  </div>
+</div>
+<pre id="log" aria-live="polite"></pre>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let data, name, id, at, choices; // choices: {song id: true/false}, not yet saved
+
+async function api(path, body) {
+  const response = await fetch(path, body && {
+    method: "POST", headers: { "X-Token": "{{TOKEN}}" }, body: JSON.stringify(body) });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+// as builder/text.py slug: only to recognise a playlist typed again
+const slug = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+  .replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+const store = () => `playlist:${document.title}:${id}`;
+const remember = () => localStorage.setItem(store(), JSON.stringify({ choices, last: data.songs[at]?.id }));
+const inList = (song) => choices[song.id] ?? song.playlists.includes(id);
+
+function show() {
+  const song = data.songs[at];
+  const total = data.songs.filter(inList).length;
+  $("count").textContent = `${name}: song ${at + 1} of ${data.songs.length} · ${total} in the playlist · ` +
+    `${Object.keys(choices).length} unsaved answers`;
+  $("autor").textContent = song.autor;
+  $("title").textContent = song.title;
+  $("state").textContent = inList(song) ? "✓ In the playlist" : song.id in choices ? "✗ Not in it" : "";
+  $("artists").value = song.autor;
+}
+
+function go(to) {
+  at = Math.max(0, Math.min(data.songs.length - 1, to));
+  remember();
+  show();
+}
+
+function answer(wanted) {
+  choices[data.songs[at].id] = wanted; // one that changes nothing is skipped when saving
+  go(at + 1);
+}
+
+function nextArtist() {
+  const autor = data.songs[at].autor;
+  const next = data.songs.findIndex((song, i) => i > at && song.autor !== autor);
+  go(next < 0 ? data.songs.length - 1 : next);
+}
+
+async function load() {
+  data = await api("/api/data");
+  $("existing").replaceChildren(new Option("New playlist…", ""),
+    ...data.playlists.map((p) => new Option(p.label, p.id)));
+  $("artists").replaceChildren(...[...new Set(data.songs.map((s) => s.autor))].map((a) => new Option(a || "(no artist)", a)));
+}
+
+$("existing").onchange = () => { $("name").hidden = !!$("existing").value; };
+
+$("pick").onsubmit = (event) => {
+  event.preventDefault();
+  const typed = $("name").value.trim();
+  const found = data.playlists.find((p) => p.id === ($("existing").value || slug(typed)));
+  if (!found && !slug(typed)) return;
+  [name, id] = found ? [found.label, found.id] : [typed, slug(typed)];
+  const saved = JSON.parse(localStorage.getItem(store()) || "{}");
+  choices = saved.choices || {};
+  at = Math.max(0, data.songs.findIndex((s) => s.id === saved.last));
+  $("pick").hidden = true;
+  $("work").hidden = false;
+  show();
+};
+
+// the build's long-line warnings would bury what was saved and published
+const brief = (report) => report.replace(/^Warning:.*(\n {2}.*)*\n?/gm, "");
+
+async function save(publish) {
+  const answered = Object.keys(choices);
+  $("save").disabled = $("publish").disabled = true;
+  $("log").textContent = "Saving…";
+  try {
+    const result = await api("/api/save", {
+      name, yes: answered.filter((i) => choices[i]), no: answered.filter((i) => !choices[i]) });
+    choices = {};
+    const here = data.songs[at].id;
+    await load();
+    at = Math.max(0, data.songs.findIndex((s) => s.id === here));
+    remember();
+    show();
+    $("log").textContent = `Saved: ${result.changed} songs changed.\n${brief(result.report)}`;
+    if (publish) {
+      $("log").textContent += "\n\nPublishing…";
+      $("log").textContent = brief((await api("/api/publish", {})).output);
+    }
+  } catch (error) {
+    $("log").textContent = error.message;
+  }
+  $("save").disabled = $("publish").disabled = false;
+}
+
+$("yes").onclick = () => answer(true);
+$("no").onclick = () => answer(false);
+$("back").onclick = () => go(at - 1);
+$("next").onclick = () => go(at + 1);
+$("skip").onclick = nextArtist;
+$("save").onclick = () => save(false);
+$("publish").onclick = () => save(true);
+$("artists").onchange = () => { go(data.songs.findIndex((s) => s.autor === $("artists").value)); $("artists").blur(); };
+
+document.onkeydown = (event) => {
+  if ($("work").hidden || event.metaKey || event.ctrlKey || event.altKey || event.repeat
+      || event.target.tagName === "SELECT") return;
+  const button = { y: "yes", n: "no", a: "skip", ArrowLeft: "back", ArrowRight: "next" }[event.key];
+  if (button) { event.preventDefault(); $(button).click(); }
+};
+
+load().catch((error) => { $("log").textContent = error.message; });
+</script>
+</body>
+</html>
