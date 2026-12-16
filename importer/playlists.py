@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from builder.build import build_book, load_book_songs
+from builder.lyrics import BOLD_MARK, clean_line
 from builder.songs import SongError, load_song, parse_tags
 from builder.tags import add_to_tags_file, yaml_text
 from builder.text import slug, spanish_sort_key
@@ -55,11 +56,19 @@ def set_member(path, playlist, member):
     return True
 
 
+def preview(body, count=12):
+    """The song's first lines, chords included, for the page's card."""
+    lines = [clean_line(line).rstrip() for line in body.split("\n")]
+    text = "\n".join(line for line in lines if line.strip() != BOLD_MARK).strip("\n")
+    return "\n".join(text.split("\n")[:count])
+
+
 def api_data(book, _):
     taxonomy = load_book_songs(book)[1]
     tag = taxonomy.tags.get(TAG)
     songs = [{"id": path.stem, "title": song.title, "autor": song.autor or book.default_author or "",
-              "playlists": sorted(members(song.tags))} for path, song in book_songs(book)]
+              "preview": preview(song.body), "playlists": sorted(members(song.tags))}
+             for path, song in book_songs(book)]
     songs.sort(key=lambda s: (spanish_sort_key(s["autor"]), spanish_sort_key(s["title"])))
     return {"playlists": [{"id": i, "label": label} for i, label in tag.subtags.items()] if tag else [],
             "songs": songs}

@@ -8,7 +8,9 @@
   :root { color-scheme: light dark; }
   body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; text-align: center; }
   select, input, button { font: inherit; padding: .4rem .7rem; }
-  #card { border: 1px solid #8886; border-radius: 12px; padding: 2rem 1rem; margin: 1rem 0; }
+  #card { border: 1px solid #8886; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+  /* a fixed height keeps the buttons still; no wrapping keeps chords over their words */
+  #preview { height: 16em; overflow: auto; white-space: pre; font-size: .85rem; line-height: 1.3; margin: .5rem 0 0; }
   #title { font-size: 1.6rem; margin: .3rem 0; }
   #state { min-height: 1.4em; font-weight: 600; }
   .row { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; margin: .8rem 0; }
@@ -31,6 +33,7 @@
     <div id="autor"></div>
     <div id="title"></div>
     <div id="state" aria-live="polite"></div>
+    <pre id="preview" tabindex="0" aria-label="First lines of the song"></pre>
   </div>
   <div class="row">
     <button id="yes">Yes (y)</button>
@@ -78,6 +81,8 @@ function show() {
   $("title").textContent = song.title;
   $("state").textContent = inList(song) ? "✓ In the playlist" : song.id in choices ? "✗ Not in it" : "";
   $("artists").value = song.autor;
+  $("preview").textContent = song.preview;
+  $("preview").scrollTo(0, 0);
 }
 
 function go(to) {
