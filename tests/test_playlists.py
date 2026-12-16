@@ -32,6 +32,7 @@ def test_save_adds_and_removes():
     data = api_data(book, {})
     assert data["playlists"] == [{"id": "road_trip", "label": "Road Trip"}]
     assert [s["id"] for s in data["songs"]] == ["two", "one"]  # by artist
+    assert data["songs"][0]["preview"] == "G\nla la"
     assert (root / "index.html").is_file()
 
     assert set_member(one, "party", True)
