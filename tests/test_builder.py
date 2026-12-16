@@ -87,6 +87,18 @@ def test_free_tags(tmp_path):
     assert (tmp_path / "sw.js").exists() and (tmp_path / "icon-512.png").exists()
 
 
+def test_artist_index(tmp_path):
+    songs = {"a": SONG.format(title="Uno", extra="autor: Zoé\n"), "b": SONG.format(title="Dos", extra="autor: Álex\n"),
+             "c": SONG.format(title="Tres", extra="autor: zoe\n")}
+    build_book(write_book(tmp_path / "on", "title: Test\nartist_index: true\n", songs=songs))
+    html = (tmp_path / "on" / "index.html").read_text(encoding="utf-8")
+    assert 'href="#artists"' in html and 'id="artists"' in html
+    assert html.index('id="artist-alex"') < html.index('id="artist-zoe"')
+    assert html.count('id="artist-zoe"') == 1
+    build_book(write_book(tmp_path / "off", "title: Test\n", songs=songs))
+    assert 'id="artists"' not in (tmp_path / "off" / "index.html").read_text(encoding="utf-8")
+
+
 def test_one_song_view_script_only_when_on(tmp_path):
     for name, setting, included in [("off", "", False), ("on", "one_song_view: true\n", True)]:
         build_book(write_book(tmp_path / name, "title: Test\n" + setting, songs={"a": SONG.format(title="Uno", extra="")}))
