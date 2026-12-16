@@ -290,8 +290,8 @@ POST_API = {"/api/rows": api_rows, "/api/paste": api_paste, "/api/fetch": api_fe
 
 # ---------- the server ----------
 
-def make_server(book, gets=GET_API, posts=POST_API, folder=EDITOR, shared=SHARED):
-    """A page's server (by default the editor's) on a free local port (not started yet)."""
+def make_server(book, gets=GET_API, posts=POST_API, folder=EDITOR, shared=SHARED, port=0):
+    """A page's server (by default the editor's) on a local port, 0: any free one (not started yet)."""
     token, lock = secrets.token_urlsafe(16), threading.Lock()
 
     def reply(req, function, data):
@@ -329,7 +329,7 @@ def make_server(book, gets=GET_API, posts=POST_API, folder=EDITOR, shared=SHARED
     files = {p.name: p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")}
     routes.update({f"GET /static/{name}": static(path) for name, path in
                    {**files, **{n: d / n for n, d in shared.items()}}.items()})
-    server = serve_http(routes)
+    server = serve_http(routes, port)
     server.token = token
     return server
 

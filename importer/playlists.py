@@ -18,6 +18,7 @@ from .songfile import book_songs
 
 TAG, LABEL = "playlists", "Playlists"
 PAGE = Path(__file__).resolve().parent.parent / "web" / "playlists"
+PORT = 8767
 
 
 def members(tags):
@@ -84,10 +85,12 @@ def api_save(book, data):
     return {"id": playlist, "changed": changed, "report": report}
 
 
-def make_server(book):
+def make_server(book, port=0):
     return editor.make_server(book, {"/api/data": api_data},
-                              {"/api/save": api_save, "/api/publish": editor.api_publish}, PAGE, {})
+                              {"/api/save": api_save, "/api/publish": editor.api_publish}, PAGE, {}, port)
 
 
 def serve(book):
-    editor.serve(book, make_server, "playlist page")
+    # a fixed port: the browser keeps the position and unsaved answers per address
+    # shortcut: one playlist page at a time; take the port from the book if two are ever needed
+    editor.serve(book, lambda b: make_server(b, PORT), "playlist page")
