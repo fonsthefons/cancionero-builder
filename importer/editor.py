@@ -290,8 +290,8 @@ POST_API = {"/api/rows": api_rows, "/api/paste": api_paste, "/api/fetch": api_fe
 
 # ---------- the server ----------
 
-def make_server(book):
-    """The editor's server on a free local port (not started yet)."""
+def make_server(book, gets=GET_API, posts=POST_API, folder=EDITOR, shared=SHARED):
+    """A page's server (by default the editor's) on a free local port (not started yet)."""
     token, lock = secrets.token_urlsafe(16), threading.Lock()
 
     def reply(req, function, data):
@@ -316,33 +316,33 @@ def make_server(book):
         return route
 
     def page(req):
-        text = (EDITOR / "index.html").read_text(encoding="utf-8")
+        text = (folder / "index.html").read_text(encoding="utf-8")
         text = text.replace("{{TOKEN}}", token).replace("{{BOOK}}", html.escape(book.title))
         req.reply(text.encode("utf-8"), "text/html; charset=utf-8")
 
     def static(path):
         return lambda req: req.reply(path.read_bytes(), mimetypes.guess_type(path.name)[0] or "application/octet-stream")
 
-    routes = {f"GET {path}": get_api(f) for path, f in GET_API.items()}
-    routes.update({f"POST {path}": post_api(f) for path, f in POST_API.items()})
+    routes = {f"GET {path}": get_api(f) for path, f in gets.items()}
+    routes.update({f"POST {path}": post_api(f) for path, f in posts.items()})
     routes["GET /"] = page
-    files = {p.name: p for p in EDITOR.iterdir() if p.is_file() and not p.name.startswith(".")}
+    files = {p.name: p for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")}
     routes.update({f"GET /static/{name}": static(path) for name, path in
-                   {**files, **{n: d / n for n, d in SHARED.items()}}.items()})
+                   {**files, **{n: d / n for n, d in shared.items()}}.items()})
     server = serve_http(routes)
     server.token = token
     return server
 
 
-def serve(book):
-    """Open the editor in the browser and serve it until Ctrl+C."""
+def serve(book, server_for=make_server, what="song editor"):
+    """Open a page (by default the editor) in the browser and serve it until Ctrl+C."""
     try:
         sync_book(book)
     except CreateError as e:  # still edit; publish stops until it's fixed
         print(f"Warning: {e}")
-    server = make_server(book)
+    server = server_for(book)
     url = f"http://127.0.0.1:{server.server_port}/"
-    print(f"The song editor of {book.title} is open in your browser: {url}\nPress Ctrl+C here to stop it.")
+    print(f"The {what} of {book.title} is open in your browser: {url}\nPress Ctrl+C here to stop it.")
     webbrowser.open(url)
     try:
         server.serve_forever()
