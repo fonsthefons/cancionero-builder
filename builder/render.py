@@ -105,12 +105,27 @@ def horas_lists_html(horas, fold_tags=True, fold_subtags=True):
         for anchor, name, groups in horas_lists(horas))
 
 
-def nav_html(groups, horas=None):
+def artist_index_html(songs):
+    """"Artists" section: one folded list per `autor` (spellings differing only in case or accents merge)."""
+    artists = {}
+    for song in songs:
+        if song.autor:
+            artists.setdefault(slug(song.autor), (song.autor, []))[1].append(song)
+    body = "\n".join(
+        collapsible(f"artist-{key}", "h3", name, song_list(found), "subtag-index", is_open=False)
+        for key, (name, found) in sorted(artists.items())
+    )
+    return collapsible("artists", "h2", "Artists", body, "tag-index", is_open=False) if artists else ""
+
+
+def nav_html(groups, horas=None, artists=False):
     """Compact table of contents (tags and subtags) for the menu drawer."""
     items = [
         '<li><a class="nav-tag" href="#index">Contenido</a></li>',
         '<li><a class="nav-tag" href="#all-songs">All Songs</a></li>',
     ]
+    if artists:
+        items.append('<li><a class="nav-tag" href="#artists">Artists</a></li>')
     if horas:
         branches = "".join(
             f'<li><a class="nav-subtag" href="#{horas_anchor(child)}">{escape(child.label)}</a></li>'
@@ -397,6 +412,7 @@ def render_book(book, songs, groups, web_dir, horas=None):
     controls = read("song-controls.html").strip()
     pills = tag_pills(groups) if book.tag_pills else {}
     listed = [group for group in groups if group.tag.menu]  # tags.yaml `menu: false` stays off the menu
+    artists = artist_index_html(songs) if book.artist_index else ""
     return fill_template(
         read("template.html"),
         {
@@ -412,12 +428,13 @@ def render_book(book, songs, groups, web_dir, horas=None):
             "scripts": "\n".join(
                 f"<script>\n{p.read_text(encoding='utf-8')}</script>" for p in scripts
             ),
-            "nav": nav_html(listed, horas),
+            "nav": nav_html(listed, horas, bool(artists)),
             "tag_index": (horas_html(horas, book.fold_tags, book.fold_subtags) + "\n" if horas else "")
             + (horas_lists_html(horas, book.fold_tags, book.fold_subtags) + "\n" if horas_lists(horas) else "")
             + tag_index_html(listed, book.fold_tags, book.fold_subtags),
             "all_songs": collapsible("all-songs", "h2", "All Songs", song_list(songs), "tag-index",
-                                     is_open=not book.fold_all_songs),
+                                     is_open=not book.fold_all_songs)
+            + ("\n" + artists if artists else ""),
             "songs": "\n".join(song_html(song, controls, id(song) in psalms, pills, book.size_hints) for song in songs),
         },
     )
