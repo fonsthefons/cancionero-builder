@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-29 — one-song view: back returns to where the song was tapped (branch fix/one-song-back)
+
+`web/js/one-song.js` saves `scrollY` in the history entry on a link tap and restores it on popstate. `tests/browser/one_song_check.py` passes in Chromium and WebKit; not tried with a real swipe on the iPad.
+
 ## 2026-12-28 — home-screen book said "not connected" on iPad (branch fix/offline-persist)
 
 `scratch/offline_check.py`: published pagano sw.js reopens offline in WebKit, so the likely cause is a missing/evicted saved copy (not confirmed on the device). `web/js/offline.js` now asks for persistent storage. pytest 125 passed. Books get it at their next build.
