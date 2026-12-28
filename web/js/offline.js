@@ -4,5 +4,7 @@
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", () => {
         navigator.serviceWorker.register("sw.js").catch(() => {});
+        // Without this, iOS may delete the saved copy when it wants the space.
+        navigator.storage?.persist?.().catch(() => {});
     });
 }
