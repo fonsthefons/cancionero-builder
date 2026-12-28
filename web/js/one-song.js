@@ -58,9 +58,24 @@
     // Clicks as well as hashchange: a link to the current #hash changes nothing.
     document.addEventListener("click", (event) => {
         const link = event.target.closest('a[href^="#"]');
-        if (link && !event.metaKey && !event.ctrlKey) open(link.hash);
+        if (!link || event.metaKey || event.ctrlKey) return;
+        // Before open() moves the page: going back returns here, not to the previous song.
+        history.replaceState({ y: scrollY }, "");
+        open(link.hash);
     });
-    addEventListener("hashchange", () => open(location.hash));
+    history.scrollRestoration = "manual"; // the browser would save the spot after open() moved
+    addEventListener("popstate", ({ state }) => {
+        if (state?.y === undefined) return;
+        open(location.hash, false);
+        // Later: WebKit jumps to the #hash after popstate, even with manual restoration.
+        setTimeout(() => {
+            scrollTo({ top: state.y, behavior: "instant" });
+            lastScrollY = scrollY;
+        });
+    });
+    addEventListener("hashchange", () => {
+        if (history.state?.y === undefined) open(location.hash); // else back/forward: popstate did it
+    });
 
     // The session changed (session.js and session-drag.js call setSession).
     const set = setSession;

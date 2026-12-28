@@ -120,6 +120,19 @@ def run(kind):
         page.go_back()
         landed("back goes to the previous song", "song-s10")
 
+        # Back returns to the spot in the contents where the song was tapped.
+        for tapped in ["song-s02", "song-s03"]:
+            page.evaluate("() => scrollTo(0, 300)")
+            page.wait_for_timeout(300)
+            page.evaluate(TAP, tapped)
+            landed(f"tap from the contents lands on {tapped}", tapped)
+            page.go_back()
+            page.wait_for_timeout(500)
+            y = page.evaluate("scrollY")
+            check(f"{kind}: back from {tapped} returns to the contents spot", abs(y - 300) <= 2, y)
+            page.go_forward()
+            landed(f"forward lands on {tapped} again", tapped)
+
         # Search finds a hidden song.
         page.fill(".topbar .search input", "palabraunica")
         page.click(".topbar .search-result")
