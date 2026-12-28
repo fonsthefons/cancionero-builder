@@ -1,5 +1,9 @@
 # Progress
 
+## 2026-12-28 — home-screen book said "not connected" on iPad (branch fix/offline-persist)
+
+`scratch/offline_check.py`: published pagano sw.js reopens offline in WebKit, so the likely cause is a missing/evicted saved copy (not confirmed on the device). `web/js/offline.js` now asks for persistent storage. pytest 125 passed. Books get it at their next build.
+
 ## 2026-12-16 — playlists: "Songs from" an existing playlist (branch feature/playlist-from)
 
 `web/playlists/index.html`: the start form can limit the songs to one playlist. Checked with `scratch/playlist_from_check.py` (WebKit); pytest 124 passed.
